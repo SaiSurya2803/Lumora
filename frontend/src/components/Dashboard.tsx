@@ -13,9 +13,13 @@ import {
   X,
 } from "lucide-react";
 import type { BlockStatus, DashboardData, StudyBlock } from "../types";
+import { StarterWelcome, StickyPad } from "./StarterKit";
 
 interface DashboardProps {
   data: DashboardData;
+  totalMaterials: number;
+  loadingStarter: boolean;
+  onLoadStarter: () => Promise<void>;
   onStartBlockTimer: (block: StudyBlock) => Promise<void>;
   onUpdateBlockStatus: (block: StudyBlock, status: BlockStatus) => Promise<void>;
   onReplan: () => Promise<void>;
@@ -40,6 +44,9 @@ function formatShortStamp(isoDate: string): string {
 
 export const Dashboard: React.FC<DashboardProps> = ({
   data,
+  totalMaterials,
+  loadingStarter,
+  onLoadStarter,
   onStartBlockTimer,
   onUpdateBlockStatus,
   onReplan,
@@ -54,8 +61,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
   );
 
   return (
-    <div className="stack" style={{ gap: 24 }}>
-      {/* Open Editorial Masthead sitting directly on the sunlit dot-grid canvas */}
+    <div className="stack" style={{ gap: 22 }}>
+      {/* Open Classroom Board Masthead */}
       <div className="hero-open">
         <div>
           <span className="hero-eyebrow">
@@ -86,22 +93,22 @@ export const Dashboard: React.FC<DashboardProps> = ({
                     <path
                       d="M3 9.5C45 3 115 2.5 217 8.5"
                       stroke="currentColor"
-                      strokeWidth="3.2"
+                      strokeWidth="3.6"
                       strokeLinecap="round"
-                      opacity="0.55"
+                      opacity="0.72"
                     />
                   </svg>
                 </span>
                 .
               </>
             ) : (
-              <>Your sunlit study desk.</>
+              <>Today&apos;s classroom board.</>
             )}
           </h1>
           <p className="hero-sub">
             {totalTopicsAll > 0
-              ? `${masteredAll} of ${totalTopicsAll} topics mastered (≥80% quiz score required).`
-              : "Calm 50-minute focus sprints with 10-minute recovery breaks, automatically adapted if life interrupts."}
+              ? `${masteredAll} of ${totalTopicsAll} topics mastered (≥80% quiz unlocks Mastered).`
+              : "50-minute chalk sprints & 10-minute breaks — calm, adaptive, and ready before you upload Drive."}
           </p>
         </div>
 
@@ -110,7 +117,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <span className="pill pill-warning">{data.overdue_missed_count} missed/partial</span>
           )}
           <button className="btn" onClick={onReplan} disabled={replanning}>
-            <RefreshCw size={13} /> {replanning ? "Replanning…" : "Adaptive Replan"}
+            <RefreshCw size={13} /> {replanning ? "Replanning…" : "Replan"}
           </button>
           {nextUpBlock && (
             <button className="btn btn-primary" onClick={() => onStartBlockTimer(nextUpBlock)}>
@@ -120,19 +127,27 @@ export const Dashboard: React.FC<DashboardProps> = ({
         </div>
       </div>
 
-      {/* Inline crisp notices */}
-      {data.missing_materials.length > 0 && (
-        <div className="banner banner-warning">
+      {/* Welcoming Starter Board before Drive upload — no noisy yellow warning wall */}
+      {totalMaterials === 0 ? (
+        <StarterWelcome
+          missingCount={data.missing_materials.length}
+          hasTopics={totalTopicsAll > 0}
+          loadingStarter={loadingStarter}
+          onLoadStarter={onLoadStarter}
+          onNavigate={(t) => onNavigate(t)}
+        />
+      ) : data.missing_materials.length > 0 ? (
+        <div className="banner banner-info">
           <AlertTriangle size={16} style={{ flexShrink: 0 }} />
           <span style={{ flex: 1 }}>
-            <strong>Materials not scanned yet for {data.missing_materials.length} subject(s):</strong>{" "}
-            {data.missing_materials.join(", ")}. Scan your folder or upload PDFs — Lumora never invents topics.
+            <strong>Notes not uploaded yet for {data.missing_materials.length} subject(s):</strong>{" "}
+            {data.missing_materials.join(", ")}.
           </span>
           <button className="btn btn-sm" onClick={() => onNavigate("materials")}>
-            <FolderOpen size={13} /> Open Library
+            <FolderOpen size={13} /> Open Notes
           </button>
         </div>
-      )}
+      ) : null}
 
       {data.latest_replan?.overload?.overloaded && (
         <div className="banner banner-danger">
@@ -147,10 +162,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
         </div>
       )}
 
-      {/* Tactile Library-Index-Card / Ticket-Stub Exam Deck */}
+      {/* Taped Index-Card Exam Pinboard */}
       <div>
-        <div className="row between" style={{ marginBottom: 12, padding: "0 2px" }}>
-          <span className="section-label">Exam boarding cards · {data.subjects.length} subjects</span>
+        <div className="row between" style={{ marginBottom: 14, padding: "0 2px" }}>
+          <span className="section-label">Exam pinboard · {data.subjects.length} subjects</span>
           <button className="btn btn-sm btn-ghost" onClick={() => onNavigate("settings")}>
             Edit dates <ArrowRight size={12} />
           </button>
@@ -278,7 +293,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </div>
         </div>
 
-        <div className="stack" style={{ gap: 16 }}>
+        <div className="stack" style={{ gap: 18 }}>
+          <StickyPad />
+
           <div className="card card-flush">
             <div className="card-header">
               <h3 className="card-title">Subject mastery</h3>

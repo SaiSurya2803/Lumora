@@ -62,7 +62,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <h3 className="card-title">Schedule &amp; Sleep Protection</h3>
             <button className="btn btn-sm" onClick={onToggleDarkMode}>
               {darkMode ? <Sun size={14} /> : <Moon size={14} />}
-              {darkMode ? "Light Mode" : "Dark Mode"}
+              {darkMode ? "Whiteboard (Light)" : "Chalkboard (Dark)"}
             </button>
           </div>
           <div className="stack">

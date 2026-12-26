@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { apiFetch } from "../api";
 import type { AppSettings, Subject, Topic } from "../types";
+import { StarterStudyGuide } from "./StarterKit";
 
 interface Citation {
   filename: string;
@@ -124,6 +125,7 @@ interface TutorViewProps {
   topics: Topic[];
   settings: AppSettings;
   onSwitchProvider: (provider: "auto" | "gemini" | "kimi" | "ollama") => Promise<void>;
+  onOpenMaterials?: () => void;
   onToast: (msg: string, kind?: "info" | "success" | "error") => void;
   onDataChanged: () => Promise<void>;
 }
@@ -181,6 +183,7 @@ export const TutorView: React.FC<TutorViewProps> = ({
   topics,
   settings,
   onSwitchProvider,
+  onOpenMaterials,
   onToast,
   onDataChanged,
 }) => {
@@ -435,9 +438,13 @@ export const TutorView: React.FC<TutorViewProps> = ({
               </div>
             ))}
             {messages.length === 0 && (
-              <p className="muted small">
-                Ask anything about this subject. If your materials do not cover it, Lumora says so instead of guessing.
-              </p>
+              (subjChunks?.chunks ?? 0) === 0 ? (
+                <StarterStudyGuide compact onOpenMaterials={onOpenMaterials} />
+              ) : (
+                <p className="muted small">
+                  Ask anything about this subject. If your materials do not cover it, Lumora says so instead of guessing.
+                </p>
+              )
             )}
           </div>
           <div className="row">

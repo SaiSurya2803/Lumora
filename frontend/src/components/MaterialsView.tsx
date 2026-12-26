@@ -2,6 +2,7 @@ import React from "react";
 import { AlertTriangle, FileText, FolderOpen, Link2, Plus, RefreshCw, Trash2, CheckCircle2, Upload } from "lucide-react";
 import { apiFetch, apiUploadFiles } from "../api";
 import type { MaterialItem, Subject, TaskStatus, Topic } from "../types";
+import { StarterStudyGuide } from "./StarterKit";
 
 interface ImportResultSummary {
   subject: Subject;
@@ -26,6 +27,8 @@ interface MaterialsViewProps {
   materialsDir: string;
   scanning: boolean;
   onScan: (subjectId?: number) => Promise<void>;
+  onLoadStarter?: (subjectId: number) => Promise<void>;
+  loadingStarter?: boolean;
   onCreateTopic: (payload: {
     subject_id: number;
     name: string;
@@ -55,6 +58,8 @@ export const MaterialsView: React.FC<MaterialsViewProps> = ({
   materialsDir,
   scanning,
   onScan,
+  onLoadStarter,
+  loadingStarter,
   onCreateTopic,
   onUpdateTopic,
   onDeleteTopic,
@@ -384,6 +389,13 @@ export const MaterialsView: React.FC<MaterialsViewProps> = ({
           </div>
         )}
       </div>
+
+      {subjMats.length === 0 && (
+        <StarterStudyGuide
+          onLoadStarter={onLoadStarter && activeSubject ? () => onLoadStarter(activeSubject.id) : undefined}
+          loadingStarter={loadingStarter}
+        />
+      )}
 
       <div className="card">
         <div className="card-header">

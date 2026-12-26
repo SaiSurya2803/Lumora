@@ -5,10 +5,8 @@ import {
   Calendar,
   FolderOpen,
   LayoutDashboard,
-  Moon,
   Search,
   Settings,
-  Sun,
   Timer as TimerIcon,
   Video,
   X,
@@ -43,13 +41,18 @@ import { sendBrowserNotification } from "./utils/notifications";
 import { cacheTimerSnapshot, computeDisplayMs, readTimerSnapshot } from "./utils/timer";
 
 type TabId = "dashboard" | "planner" | "timer" | "materials" | "tutor" | "media" | "analytics" | "settings";
-type BgVibe = "morning" | "alpine" | "matcha" | "graph";
+type BoardMode = "chalkboard" | "whiteboard" | "notebook";
 
-const BG_VIBES: Array<{ id: BgVibe; label: string; swatch: string }> = [
-  { id: "morning", label: "Morning Desk (Apricot & Sage)", swatch: "linear-gradient(135deg, #fbd2b2, #c4e0ce)" },
-  { id: "alpine", label: "Alpine Mist (Glacial Blue)", swatch: "linear-gradient(135deg, #badbf8, #d4d0f6)" },
-  { id: "matcha", label: "Matcha Paper (Botanical Green)", swatch: "linear-gradient(135deg, #cae2c0, #f4e4bc)" },
-  { id: "graph", label: "Graph Studio (Architectural Grid)", swatch: "linear-gradient(135deg, #f7f4eb, #fadea8)" },
+const BOARD_MODES: Array<{ id: BoardMode; label: string; swatch: string }> = [
+  { id: "chalkboard", label: "Chalkboard (Classic Green Slate)", swatch: "linear-gradient(135deg, #213d32, #172b23)" },
+  { id: "whiteboard", label: "Whiteboard (Dry-Erase Daylight)", swatch: "linear-gradient(135deg, #fafbf9, #d4e4e0)" },
+  { id: "notebook", label: "Notebook (Ruled Cream Paper)", swatch: "linear-gradient(135deg, #fcf7ea, #ead9b4)" },
+];
+
+const STARTER_MILESTONES = [
+  { name: "Collect syllabus & past papers", unit: "Starter Prep", size_blocks: 1, priority: 3 },
+  { name: "Core concepts & definitions pass", unit: "Starter Prep", size_blocks: 2, priority: 3 },
+  { name: "PYQ practice & formula recall", unit: "Starter Prep", size_blocks: 1.5, priority: 2 },
 ];
 
 interface Toast {
@@ -60,15 +63,18 @@ interface Toast {
 
 export default function App() {
   const [tab, setTab] = React.useState<TabId>("dashboard");
-  // Sunlit Atelier is LIGHT by default
-  const [darkMode, setDarkMode] = React.useState<boolean>(() => {
-    const saved = localStorage.getItem("lumora_theme_v3");
-    return saved === "dark";
+  const [boardMode, setBoardMode] = React.useState<BoardMode>(() => {
+    const saved = localStorage.getItem("lumora_board_v4") as BoardMode | null;
+    return saved && BOARD_MODES.some((b) => b.id === saved) ? saved : "chalkboard";
   });
-  const [bgVibe, setBgVibe] = React.useState<BgVibe>(() => {
-    const saved = localStorage.getItem("lumora_bg_v3") as BgVibe | null;
-    return saved && BG_VIBES.some((b) => b.id === saved) ? saved : "morning";
-  });
+  const darkMode = boardMode === "chalkboard";
+  const setDarkMode = React.useCallback((updater: boolean | ((prev: boolean) => boolean)) => {
+    setBoardMode((prev) => {
+      const nextDark = typeof updater === "function" ? updater(prev === "chalkboard") : updater;
+      return nextDark ? "chalkboard" : "whiteboard";
+    });
+  }, []);
+  const [loadingStarter, setLoadingStarter] = React.useState(false);
 
   const [dashboard, setDashboard] = React.useState<DashboardData | null>(null);
   const [subjects, setSubjects] = React.useState<Subject[]>([]);
@@ -117,13 +123,9 @@ export default function App() {
   React.useEffect(() => {
     document.documentElement.classList.toggle("dark", darkMode);
     document.documentElement.classList.toggle("light", !darkMode);
-    localStorage.setItem("lumora_theme_v3", darkMode ? "dark" : "light");
-  }, [darkMode]);
-
-  React.useEffect(() => {
-    document.documentElement.setAttribute("data-bg", bgVibe);
-    localStorage.setItem("lumora_bg_v3", bgVibe);
-  }, [bgVibe]);
+    document.documentElement.setAttribute("data-board", boardMode);
+    localStorage.setItem("lumora_board_v4", boardMode);
+  }, [boardMode, darkMode]);
 
   const loadAll = React.useCallback(async () => {
     try {
@@ -306,37 +308,75 @@ export default function App() {
     }
   };
 
+  const handleLoadStarterChecklist = async (targetSid?: number) => {
+    const sid = targetSid ?? subjects[0]?.id;
+    if (!sid) return;
+    setLoadingStarter(true);
+    let added = 0;
+    try {
+      const existingNames = new Set(
+        topics.filter((t) => t.subject_id === sid).map((t) => t.name.toLowerCase())
+      );
+      for (const item of STARTER_MILESTONES) {
+        if (existingNames.has(item.name.toLowerCase())) continue;
+        try {
+          await apiFetch("/api/topics", {
+            method: "POST",
+            body: JSON.stringify({ subject_id: sid, ...item }),
+          });
+          added += 1;
+        } catch {
+          // skip duplicate if added concurrently
+        }
+      }
+      const subj = subjects.find((s) => s.id === sid);
+      toast(
+        added > 0
+          ? `Added ${added} starter prep milestone(s) for ${subj?.short_name ?? "subject"}. Replace anytime by uploading your Drive.`
+          : `Starter checklist is already loaded for ${subj?.short_name ?? "this subject"}.`,
+        "success"
+      );
+      await loadAll();
+    } finally {
+      setLoadingStarter(false);
+    }
+  };
+
   const NAV_ITEMS: Array<{ id: TabId; label: string; icon: React.ReactNode }> = [
-    { id: "dashboard", label: "Desk", icon: <LayoutDashboard size={14} strokeWidth={1.8} /> },
-    { id: "planner", label: "Schedule", icon: <Calendar size={14} strokeWidth={1.8} /> },
+    { id: "dashboard", label: "Board", icon: <LayoutDashboard size={14} strokeWidth={1.8} /> },
+    { id: "planner", label: "Plan", icon: <Calendar size={14} strokeWidth={1.8} /> },
     { id: "timer", label: "Focus", icon: <TimerIcon size={14} strokeWidth={1.8} /> },
-    { id: "materials", label: "Library", icon: <FolderOpen size={14} strokeWidth={1.8} /> },
+    { id: "materials", label: "Notes", icon: <FolderOpen size={14} strokeWidth={1.8} /> },
     { id: "tutor", label: "Tutor", icon: <Bot size={14} strokeWidth={1.8} /> },
     { id: "media", label: "Media", icon: <Video size={14} strokeWidth={1.8} /> },
-    { id: "analytics", label: "Analytics", icon: <BarChart3 size={14} strokeWidth={1.8} /> },
+    { id: "analytics", label: "Stats", icon: <BarChart3 size={14} strokeWidth={1.8} /> },
+  ];
+
+  const MOBILE_NAV: Array<{ id: TabId; label: string; icon: React.ReactNode }> = [
+    ...NAV_ITEMS,
     { id: "settings", label: "Settings", icon: <Settings size={14} strokeWidth={1.8} /> },
   ];
 
   return (
     <div className="atelier-shell">
-      {/* Floating Top Pill Dock — replaces generic left sidebar */}
+      {/* Classroom Wooden-Rail Top Bar */}
       <div className="dock-wrap">
         <header className="floating-dock">
-          <button className="dock-brand" onClick={() => setTab("dashboard")} title="Lumora Home">
-            <span className="brand-mark" style={{ width: 32, height: 32, borderRadius: 10 }}>
-              <svg width="20" height="20" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-                <circle cx="32" cy="21" r="10.5" fill="rgba(255,253,248,0.18)" />
+          <button className="dock-brand" onClick={() => setTab("dashboard")} title="Lumora Classroom Board">
+            <span className="brand-mark">
+              <svg width="19" height="19" viewBox="0 0 64 64" fill="none" aria-hidden="true">
                 <path
                   d="M32 9.5C32.8 16.8 34.7 18.7 42 19.5C34.7 20.3 32.8 22.2 32 29.5C31.2 22.2 29.3 20.3 22 19.5C29.3 18.7 31.2 16.8 32 9.5Z"
-                  fill="#fffdf8"
+                  fill="currentColor"
                 />
                 <path
                   d="M12 31.5C19 30.1 26.2 31.6 31.2 35.4V50.4C26.2 46.8 19 45.5 12 46.7Z"
-                  fill="#fffdf8"
+                  fill="currentColor"
                 />
                 <path
                   d="M52 31.5C45 30.1 37.8 31.6 32.8 35.4V50.4C37.8 46.8 45 45.5 52 46.7Z"
-                  fill="rgba(255,248,236,0.78)"
+                  fill="currentColor"
+                  opacity="0.72"
                 />
               </svg>
             </span>
@@ -356,20 +396,18 @@ export default function App() {
           </nav>
 
           <div className="dock-right">
-            {!darkMode && (
-              <div className="vibe-swatches" title="Switch background atmosphere">
-                {BG_VIBES.map((v) => (
-                  <button
-                    key={v.id}
-                    className={`vibe-dot ${bgVibe === v.id ? "active" : ""}`}
-                    style={{ background: v.swatch }}
-                    onClick={() => setBgVibe(v.id)}
-                    title={v.label}
-                    aria-label={v.label}
-                  />
-                ))}
-              </div>
-            )}
+            <div className="board-swatches" title="Switch classroom surface">
+              {BOARD_MODES.map((b) => (
+                <button
+                  key={b.id}
+                  className={`vibe-dot ${boardMode === b.id ? "active" : ""}`}
+                  style={{ background: b.swatch }}
+                  onClick={() => setBoardMode(b.id)}
+                  title={b.label}
+                  aria-label={b.label}
+                />
+              ))}
+            </div>
 
             <button className="cmd-trigger" onClick={() => setCmdOpen(true)} title="Search or jump (Ctrl+K)">
               <Search size={13} />
@@ -387,26 +425,30 @@ export default function App() {
             />
 
             <button
-              className="btn btn-icon btn-ghost"
-              onClick={() => setDarkMode((d) => !d)}
-              title={darkMode ? "Switch to sunlit light theme" : "Switch to espresso night theme"}
-              aria-label="Toggle theme"
+              className={`btn btn-icon ${tab === "settings" ? "btn-accent" : "btn-ghost"}`}
+              style={{ color: boardMode === "chalkboard" && tab !== "settings" ? "#f6f3e8" : undefined }}
+              onClick={() => setTab("settings")}
+              title="Settings & exam dates"
+              aria-label="Open settings"
             >
-              {darkMode ? <Sun size={15} /> : <Moon size={15} />}
+              <Settings size={15} />
             </button>
           </div>
         </header>
       </div>
 
-      {/* Main sunlit breathing canvas */}
+      {/* Main classroom board canvas */}
       <main className="atelier-canvas">
         {loading ? (
           <div className="card">
-            <p className="muted" style={{ margin: 0 }}>Preparing your study desk…</p>
+            <p className="hand" style={{ margin: 0, fontSize: 26 }}>Setting up your classroom board…</p>
           </div>
         ) : tab === "dashboard" && dashboard ? (
           <Dashboard
             data={dashboard}
+            totalMaterials={materials.length}
+            loadingStarter={loadingStarter}
+            onLoadStarter={() => handleLoadStarterChecklist()}
             onStartBlockTimer={handleStartBlockTimer}
             onUpdateBlockStatus={handleUpdateBlockStatus}
             onReplan={() => handleReplan()}
@@ -463,6 +505,8 @@ export default function App() {
             materialsDir={materialsDir}
             scanning={scanning}
             onScan={handleScan}
+            onLoadStarter={(sid) => handleLoadStarterChecklist(sid)}
+            loadingStarter={loadingStarter}
             onDataChanged={loadAll}
             onToast={toast}
             onCreateTopic={async (payload) => {
@@ -512,6 +556,7 @@ export default function App() {
             subjects={subjects}
             topics={topics}
             settings={settings}
+            onOpenMaterials={() => setTab("materials")}
             onSwitchProvider={async (llm_provider) => {
               await apiFetch("/api/settings", { method: "PUT", body: JSON.stringify({ llm_provider }) });
               toast(`AI backend switched to ${llm_provider}.`, "success");
@@ -598,11 +643,19 @@ export default function App() {
             Sleep protected {settings ? `${settings.sleep_start}–${settings.sleep_end}` : "23:30–07:00"}
           </span>
         </span>
-        <span className="mono">Lumora Study Atelier · 50m / 10m rhythm</span>
+        <span className="row" style={{ gap: 12 }}>
+          <span className="chalk-tray-sticks" aria-hidden="true">
+            <span className="chalk-stick" style={{ background: "#f5f2e6" }} />
+            <span className="chalk-stick" style={{ background: "#f3d97c", width: 16 }} />
+            <span className="chalk-stick" style={{ background: "#8ce0b3", width: 18 }} />
+            <span className="chalk-stick" style={{ background: "#f59c94", width: 12 }} />
+          </span>
+          <span className="neat" style={{ fontSize: 15 }}>Lumora Classroom Board · 50m / 10m</span>
+        </span>
       </footer>
 
       <nav className="mobile-dock">
-        {NAV_ITEMS.map((item) => (
+        {MOBILE_NAV.map((item) => (
           <button
             key={item.id}
             className={`dock-tab ${tab === item.id ? "active" : ""}`}
