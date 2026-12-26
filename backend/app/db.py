@@ -9,7 +9,9 @@ from typing import Any, Iterator, Sequence
 
 from .config import config
 
-NEON_SCHEMA_PATH = config.repo_root / "migrations" / "neon_schema.sql"
+NEON_SCHEMA_PATH = Path(__file__).resolve().parent / "neon_schema.sql"
+if not NEON_SCHEMA_PATH.exists():
+    NEON_SCHEMA_PATH = config.repo_root / "migrations" / "neon_schema.sql"
 
 _INSERT_OR_IGNORE_RE = re.compile(r"^\s*INSERT\s+OR\s+IGNORE\s+INTO\s+", re.IGNORECASE)
 _INSERT_INTO_RE = re.compile(r"^\s*INSERT\s+INTO\s+([a-zA-Z_][a-zA-Z0-9_]*)\b", re.IGNORECASE)

@@ -8,8 +8,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-COPY backend/requirements-cloud.txt /app/backend/requirements-cloud.txt
-RUN pip install --no-cache-dir -r /app/backend/requirements-cloud.txt
+COPY backend/requirements.txt /app/backend/requirements.txt
+RUN pip install --no-cache-dir -r /app/backend/requirements.txt
 
 COPY backend/app /app/backend/app
 COPY migrations /app/migrations

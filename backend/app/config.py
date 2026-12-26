@@ -21,7 +21,12 @@ class AppConfig:
 
     @property
     def db_path(self) -> Path:
-        return _resolve_path(os.getenv("LUMORA_DB") or os.getenv("EXAM_PILOT_DB"), "data/exampilot.db")
+        env_val = os.getenv("LUMORA_DB") or os.getenv("EXAM_PILOT_DB")
+        if env_val:
+            return _resolve_path(env_val, "data/exampilot.db")
+        if os.getenv("VERCEL"):
+            return Path("/tmp/lumora.db")
+        return _resolve_path(None, "data/exampilot.db")
 
     @property
     def database_url(self) -> str:
@@ -39,7 +44,12 @@ class AppConfig:
 
     @property
     def materials_dir(self) -> Path:
-        return _resolve_path(os.getenv("LUMORA_MATERIALS") or os.getenv("EXAM_PILOT_MATERIALS"), "materials")
+        env_val = os.getenv("LUMORA_MATERIALS") or os.getenv("EXAM_PILOT_MATERIALS")
+        if env_val:
+            return _resolve_path(env_val, "materials")
+        if os.getenv("VERCEL"):
+            return Path("/tmp/materials")
+        return _resolve_path(None, "materials")
 
     @property
     def gemini_api_key(self) -> str:

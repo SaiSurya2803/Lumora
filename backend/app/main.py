@@ -37,6 +37,9 @@ extra_origins = [
     for o in os.getenv("CORS_ORIGINS", "").split(",")
     if o.strip()
 ]
+vercel_url = (os.getenv("VERCEL_URL") or "").strip()
+if vercel_url:
+    extra_origins.append(f"https://{vercel_url.removeprefix('https://').removeprefix('http://')}")
 allow_origin_regex = os.getenv("CORS_ORIGIN_REGEX") or None
 
 app.add_middleware(

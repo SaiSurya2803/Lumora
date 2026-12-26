@@ -5,7 +5,7 @@ Set-Location $Root
 if (-not (Test-Path ".venv\Scripts\python.exe")) {
     Write-Host "Creating Python virtual environment..."
     python -m venv .venv
-    .\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+    .\.venv\Scripts\python.exe -m pip install -r backend\requirements-local.txt
 }
 
 if (-not (Test-Path "frontend\node_modules")) {

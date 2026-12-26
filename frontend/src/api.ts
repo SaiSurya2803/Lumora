@@ -8,14 +8,12 @@ let _modePromise: Promise<"backend" | "standalone"> | null = null;
 
 async function detectMode(): Promise<"backend" | "standalone"> {
   if (API_BASE) return "backend";
-  // Only probe local FastAPI automatically on localhost/127.0.0.1; on Vercel static hosting go straight to standalone without 404 console spam!
-  const host = typeof window !== "undefined" ? window.location.hostname : "";
-  if (host && host !== "localhost" && host !== "127.0.0.1") {
-    return "standalone";
-  }
+  // Probe same-origin `/api/health` on every host so Vercel Services (`/api/(.*)` -> `backend`)
+  // and local Vite dev proxy both connect directly to FastAPI, falling back to browser standalone
+  // only when no backend responds with JSON.
   try {
     const ctrl = new AbortController();
-    const tid = window.setTimeout(() => ctrl.abort(), 1800);
+    const tid = window.setTimeout(() => ctrl.abort(), 3500);
     const res = await fetch("/api/health", { signal: ctrl.signal });
     window.clearTimeout(tid);
     if (res.ok) {
@@ -23,7 +21,7 @@ async function detectMode(): Promise<"backend" | "standalone"> {
       if (ctype.includes("application/json")) return "backend";
     }
   } catch {
-    // Backend not running — fall back cleanly to browser standalone mode
+    // Backend unavailable — fall back cleanly to browser standalone mode
   }
   return "standalone";
 }
