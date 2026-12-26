@@ -1,6 +1,6 @@
 import React from "react";
 import { AlertTriangle, FileText, FolderOpen, Link2, Plus, RefreshCw, Trash2, CheckCircle2, Upload } from "lucide-react";
-import { apiUrl } from "../api";
+import { apiFetch, apiUploadFiles } from "../api";
 import type { MaterialItem, Subject, TaskStatus, Topic } from "../types";
 
 interface ImportResultSummary {
@@ -115,11 +115,9 @@ export const MaterialsView: React.FC<MaterialsViewProps> = ({
       fd.append("enable_ocr", String(enableOcr));
       fd.append("auto_plan", String(autoPlan));
 
-      const res = await fetch(apiUrl("/api/materials/upload"), { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+      const data = (await apiUploadFiles(fd)) as ImportResultSummary;
 
-      setLastImport(data as ImportResultSummary);
+      setLastImport(data);
       setSelectedFiles([]);
       if (targetMode === "new") {
         setNewSubjName("");
@@ -163,15 +161,12 @@ export const MaterialsView: React.FC<MaterialsViewProps> = ({
         if (newSubjShort.trim()) body.new_short_name = newSubjShort.trim();
         body.new_exam_date = newSubjExamDate;
       }
-      const res = await fetch(apiUrl("/api/materials/import-drive"), {
+      const data = await apiFetch<ImportResultSummary>("/api/materials/import-drive", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
 
-      setLastImport(data as ImportResultSummary);
+      setLastImport(data);
       setDriveUrl("");
       if (targetMode === "new") {
         setNewSubjName("");

@@ -301,13 +301,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       <div className="card">
         <div className="card-header">
-          <h3 className="card-title">Database Backend (Neon Postgres / Local SQLite)</h3>
+          <h3 className="card-title">Database / Storage Backend</h3>
           <span className={`pill ${settings.database?.backend === "neon_postgres" ? "pill-success" : "pill-info"}`}>
             {settings.database?.label ?? "Local SQLite (offline)"}
           </span>
         </div>
         <p className="small muted" style={{ margin: 0 }}>
-          Active target: <code className="mono">{settings.database?.host ?? "exampilot.db"}</code>. To connect a free <strong>Neon</strong> Postgres project named <code className="mono">lumora</code>, create it at <code className="mono">https://neon.tech</code>, put <code className="mono">DATABASE_URL=postgresql://...?sslmode=require</code> in <code className="mono">.env</code> (backend-only, never exposed to UI/logs), and run <code className="mono">scripts/migrate_sqlite_to_neon.py</code>.
+          Active target: <code className="mono">{settings.database?.host ?? "exampilot.db"}</code>. Deployed directly on Vercel, Lumora runs automatically in <strong>Browser Standalone Mode</strong> (no extra server needed). To connect <strong>Neon Postgres + FastAPI</strong>, set <code className="mono">VITE_API_URL</code> on Vercel and <code className="mono">DATABASE_URL</code> on your backend.
         </p>
       </div>
 
