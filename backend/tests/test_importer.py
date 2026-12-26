@@ -13,9 +13,26 @@ from app.services.importer import (
     analyze_and_plan_subject,
     ensure_subject,
     parse_drive_url,
+    parse_embedded_folder_entries,
     save_uploaded_file_or_zip,
 )
 from app.services.planner import overlaps_sleep, parse_hhmm
+
+
+def test_parse_embedded_folder_entries():
+    sample_html = (
+        '<a href="https://drive.google.com/drive/folders/1WPyMiv2r7Pcl_eZ3oAhyRHjlppuCfdqG">'
+        '<div class="flip-entry-title">Unit-1</div></a>'
+        '<a href="https://drive.google.com/file/d/1aQRTaFaocqNGfAdXA9d89pNl-665StS_/view?usp=drive_web">'
+        '<div class="flip-entry-title">SE &amp; Agile Syllabus.pdf</div></a>'
+        '<a href="https://docs.google.com/document/d/1DocId1234567890/edit">'
+        '<div class="flip-entry-title">Notes Doc</div></a>'
+    )
+    entries = parse_embedded_folder_entries(sample_html)
+    assert len(entries) == 3
+    assert entries[0]["kind"] == "folder" and entries[0]["name"] == "Unit-1"
+    assert entries[1]["kind"] == "file" and entries[1]["name"] == "SE & Agile Syllabus.pdf"
+    assert entries[2]["kind"] == "document" and entries[2]["name"] == "Notes Doc"
 
 
 def test_parse_drive_url_variants_and_rejection():

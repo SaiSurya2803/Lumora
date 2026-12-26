@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import html as html_lib
 import json
+import os
 import re
 import shutil
 import sqlite3
@@ -23,6 +25,10 @@ from .rag import build_rag_index
 _DRIVE_FOLDER_RE = re.compile(r"/folders/([a-zA-Z0-9_-]{10,})")
 _DRIVE_FILE_RE = re.compile(r"/file/d/([a-zA-Z0-9_-]{10,})")
 _DRIVE_DOC_RE = re.compile(r"/(?:document|presentation|spreadsheets)/d/([a-zA-Z0-9_-]{10,})")
+_EMBED_ENTRY_RE = re.compile(
+    r'href="(https://(?:drive|docs)\.google\.com/[^"]+)"[^>]*>.*?flip-entry-title">([^<]+)<',
+    re.DOTALL | re.IGNORECASE,
+)
 
 GOOGLE_DOC_EXPORTS = {
     "application/vnd.google-apps.document": (".docx", "docx"),
@@ -145,7 +151,7 @@ def save_uploaded_file_or_zip(
                     raise ValueError(f"Unsafe path inside ZIP archive blocked: {info.filename}")
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(zf.read(info))
-                saved.append(target.relative_to(config.materials_dir).as_posix())
+                saved.append(target.relative_to(config.materials_dir.resolve()).as_posix())
         return saved, skipped
 
     if ext not in SUPPORTED_EXTS:
@@ -155,7 +161,7 @@ def save_uploaded_file_or_zip(
     target = (dest_dir / safe_name).resolve()
     target.relative_to(dest_dir.resolve())
     target.write_bytes(raw_bytes)
-    saved.append(target.relative_to(config.materials_dir).as_posix())
+    saved.append(target.relative_to(config.materials_dir.resolve()).as_posix())
     return saved, skipped
 
 
@@ -281,19 +287,86 @@ def _download_drive_via_cli(kind: str, item_id: str, dest_dir: Path, max_files: 
     return {"available": True, "ok": len(downloaded) > 0, "downloaded": downloaded, "skipped": skipped, "failed": failed}
 
 
-def _download_public_drive_file(file_id: str, dest_dir: Path) -> dict[str, Any]:
-    """Download an openly shared single Google Drive file via standard public HTTPS URL.
+def _is_login_or_gate(url_str: str, body_head: str) -> bool:
+    u_low = url_str.lower()
+    b_low = body_head.lower()
+    if "accounts.google.com" in u_low or "servicelogin" in u_low:
+        return True
+    return any(
+        k in b_low
+        for k in (
+            "accounts.google.com/servicelogin",
+            "sign in to continue",
+            "request access",
+            "you need access",
+            "captcha",
+            "verify you are human",
+        )
+    )
 
-    Never bypasses logins, permissions, or anti-bot gates: if an HTML login/CAPTCHA/error
-    page is returned, stops and tells the user to upload the file directly.
+
+def parse_embedded_folder_entries(page_html: str) -> list[dict[str, str]]:
+    """Extract folders/files from Google Drive's official public `embeddedfolderview` HTML."""
+    entries: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for raw_href, raw_title in _EMBED_ENTRY_RE.findall(page_html):
+        href = html_lib.unescape(raw_href).strip()
+        title = html_lib.unescape(raw_title).strip()
+        if not title or href in seen:
+            continue
+        seen.add(href)
+        m_folder = _DRIVE_FOLDER_RE.search(href)
+        if m_folder:
+            entries.append({"kind": "folder", "id": m_folder.group(1), "name": title, "href": href})
+            continue
+        m_file = _DRIVE_FILE_RE.search(href)
+        if m_file:
+            entries.append({"kind": "file", "id": m_file.group(1), "name": title, "href": href})
+            continue
+        m_doc = _DRIVE_DOC_RE.search(href)
+        if m_doc:
+            doc_kind = "document" if "/document/" in href else "presentation" if "/presentation/" in href else "spreadsheets"
+            entries.append({"kind": doc_kind, "id": m_doc.group(1), "name": title, "href": href})
+    return entries
+
+
+def _download_public_drive_file(
+    file_id: str,
+    dest_dir: Path,
+    fallback_name: str | None = None,
+    doc_kind: str = "file",
+    max_file_bytes: int = 25 * 1024 * 1024,
+) -> dict[str, Any]:
+    """Download an openly shared single Google Drive file or native Doc/Slide via public HTTPS.
+
+    Never bypasses logins, permissions, or anti-bot gates: if a login/permission/CAPTCHA
+    page is returned, stops and tells the user to share publicly or upload the file directly.
     """
-    url = f"https://drive.google.com/uc?export=download&id={file_id}"
+    if doc_kind == "document":
+        url = f"https://docs.google.com/document/d/{file_id}/export?format=docx"
+        default_ext = ".docx"
+    elif doc_kind == "presentation":
+        url = f"https://docs.google.com/presentation/d/{file_id}/export/pptx"
+        default_ext = ".pptx"
+    elif doc_kind == "spreadsheets":
+        url = f"https://docs.google.com/spreadsheets/d/{file_id}/export?format=xlsx"
+        default_ext = ".xlsx"
+    else:
+        url = f"https://drive.google.com/uc?export=download&id={file_id}"
+        default_ext = ".pdf"
+
     try:
-        with httpx.Client(follow_redirects=True, timeout=45.0) as client:
+        with httpx.Client(follow_redirects=True, timeout=30.0) as client:
             resp = client.get(url)
     except httpx.HTTPError as exc:
-        raise ValueError(f"Could not reach Google Drive ({type(exc).__name__}). Check your internet or upload the file directly.") from exc
+        raise ValueError(
+            f"Could not reach Google Drive ({type(exc).__name__}). Check your internet or upload the file directly."
+        ) from exc
 
+    if resp.status_code in {401, 403}:
+        raise ValueError(
+            "This Google Drive file is private or requires permission. Set sharing to 'Anyone with the link (Viewer)' or upload it directly."
+        )
     if resp.status_code != 200:
         raise ValueError(
             f"Google Drive returned HTTP {resp.status_code}. Make sure the file is shared as 'Anyone with the link' or upload it directly."
@@ -301,25 +374,128 @@ def _download_public_drive_file(file_id: str, dest_dir: Path) -> dict[str, Any]:
 
     ctype = resp.headers.get("content-type", "").lower()
     if "text/html" in ctype:
-        body_low = resp.text[:4000].lower()
-        if any(k in body_low for k in ("accounts.google.com", "sign in", "request access", "captcha", "verify you are human")):
+        body_head = resp.text[:4000]
+        if _is_login_or_gate(str(resp.url), body_head):
             raise ValueError(
-                "This Google Drive link requires sign-in, permission, or verification. ExamPilot will not bypass access controls — please download the file and upload it directly."
+                "This Google Drive link requires sign-in, permission, or verification. Lumora will not bypass access controls — set sharing to 'Anyone with the link' or upload the file directly."
             )
         raise ValueError(
-            "Google Drive returned a web confirmation page instead of a direct file download (common for large files). Please download the file and upload it directly."
+            "Google Drive returned a web confirmation page instead of a direct file download (common for very large files). Please download the file and upload it directly."
         )
 
-    # Extract filename from Content-Disposition if provided
+    if len(resp.content) > max_file_bytes:
+        raise ValueError(f"File exceeds the {max_file_bytes // (1024 * 1024)} MB cloud import limit.")
+
     cd = resp.headers.get("content-disposition", "")
     m = re.search(r'filename\*?=(?:UTF-8\'\')?"?([^";]+)"?', cd, re.IGNORECASE)
-    fname = sanitize_filename(m.group(1)) if m else f"drive_{file_id}.pdf"
-    saved, skipped = save_uploaded_file_or_zip(dest_dir, fname, resp.content)
-    return {"downloaded": saved, "skipped": skipped, "failed": []}
+    if fallback_name:
+        fname = sanitize_filename(fallback_name)
+        if not Path(fname).suffix:
+            fname += default_ext
+    elif m:
+        fname = sanitize_filename(m.group(1))
+    else:
+        fname = f"drive_{file_id}{default_ext}"
+
+    saved, skipped = save_uploaded_file_or_zip(dest_dir, fname, resp.content, max_file_bytes=max_file_bytes)
+    return {"downloaded": saved, "skipped": skipped, "failed": [], "bytes": len(resp.content)}
+
+
+def _download_public_drive_folder(folder_id: str, dest_dir: Path) -> dict[str, Any]:
+    """Import openly shared Google Drive folders via Google's official `embeddedfolderview` listing.
+
+    Never bypasses logins, permissions, or CAPTCHAs.
+    Applies safe file/size/depth caps on serverless cloud (Vercel) to avoid timeouts/OOM.
+    """
+    is_cloud = bool(os.getenv("VERCEL"))
+    max_files = 10 if is_cloud else 80
+    max_depth = 3 if is_cloud else 4
+    max_file_bytes = (12 if is_cloud else 50) * 1024 * 1024
+    max_total_bytes = (25 if is_cloud else 250) * 1024 * 1024
+
+    downloaded: list[str] = []
+    skipped: list[str] = []
+    failed: list[str] = []
+    total_bytes = 0
+    hit_limit = False
+
+    def _fetch_listing(fid: str) -> list[dict[str, str]]:
+        url = f"https://drive.google.com/embeddedfolderview?id={fid}#list"
+        try:
+            with httpx.Client(follow_redirects=True, timeout=15.0) as client:
+                resp = client.get(url)
+        except httpx.HTTPError as exc:
+            raise ValueError(f"Could not reach Google Drive folder ({type(exc).__name__}).") from exc
+        if resp.status_code in {401, 403, 404}:
+            raise ValueError(
+                "This Google Drive folder is private or not found. Set sharing to 'Anyone with the link (Viewer)' or upload a ZIP directly."
+            )
+        if resp.status_code != 200 or _is_login_or_gate(str(resp.url), resp.text[:4000]):
+            raise ValueError(
+                "This Google Drive folder requires sign-in, permission, or verification. Lumora will not bypass access controls — share it as 'Anyone with the link (Viewer)' or upload a ZIP directly."
+            )
+        return parse_embedded_folder_entries(resp.text)
+
+    def _walk(fid: str, cur_dir: Path, depth: int) -> None:
+        nonlocal total_bytes, hit_limit
+        if depth > max_depth or len(downloaded) >= max_files or total_bytes >= max_total_bytes:
+            hit_limit = True
+            return
+        entries = _fetch_listing(fid)
+        for ent in entries:
+            if len(downloaded) >= max_files or total_bytes >= max_total_bytes:
+                hit_limit = True
+                return
+            if ent["kind"] == "folder":
+                _walk(ent["id"], cur_dir / sanitize_folder_name(ent["name"]), depth + 1)
+                continue
+            ext = Path(ent["name"]).suffix.lower()
+            if ent["kind"] == "file" and ext and ext not in SUPPORTED_EXTS:
+                skipped.append(ent["name"])
+                continue
+            if ent["name"].startswith(("~$", "~WRL", ".")):
+                skipped.append(ent["name"])
+                continue
+            try:
+                dl = _download_public_drive_file(
+                    ent["id"],
+                    cur_dir,
+                    fallback_name=ent["name"],
+                    doc_kind=ent["kind"],
+                    max_file_bytes=max_file_bytes,
+                )
+                downloaded.extend(dl["downloaded"])
+                skipped.extend(dl["skipped"])
+                total_bytes += int(dl.get("bytes", 0))
+            except ValueError as exc:
+                failed.append(f"{ent['name']} ({str(exc)[:80]})")
+
+    _walk(folder_id, dest_dir, 0)
+    if not downloaded:
+        if failed:
+            raise ValueError(
+                f"Found files in the Drive folder, but could not download them ({', '.join(failed[:3])}). "
+                "Make sure files are shared as 'Anyone with the link (Viewer)' and under 15 MB each on cloud, or upload a ZIP directly."
+            )
+        raise ValueError("No supported files (PDF, PPTX, DOCX, images, TXT/code) were found in this public Google Drive folder.")
+
+    note = None
+    if hit_limit:
+        note = (
+            f"Imported first {len(downloaded)} file(s) ({round(total_bytes / (1024 * 1024), 1)} MB). "
+            f"Cloud import limits to {max_files} files / {max_total_bytes // (1024 * 1024)} MB per request — "
+            "paste a specific Unit or Subject subfolder link to import more!"
+        )
+    return {
+        "downloaded": downloaded,
+        "skipped": skipped,
+        "failed": failed,
+        "note": note,
+    }
 
 
 def download_drive_link(kind: str, item_id: str, dest_dir: Path) -> dict[str, Any]:
-    """Import a Drive file or folder via `gdrive` CLI first, else standard public HTTPS for single files."""
+    """Import a Drive file or folder via authenticated `gdrive` CLI first, else official public HTTPS."""
     cli_res = _download_drive_via_cli(kind, item_id, dest_dir)
     if cli_res.get("available") and cli_res.get("ok"):
         return cli_res
@@ -327,11 +503,7 @@ def download_drive_link(kind: str, item_id: str, dest_dir: Path) -> dict[str, An
     if kind == "file":
         return _download_public_drive_file(item_id, dest_dir)
 
-    cli_err = cli_res.get("error", "") if cli_res.get("available") else "No authenticated Google Drive CLI is configured on this machine."
-    raise ValueError(
-        f"Could not access this Google Drive folder ({cli_err}). "
-        "To import an external folder, connect Google Drive or download the folder as a ZIP and upload it directly using the File / ZIP Upload option."
-    )
+    return _download_public_drive_folder(item_id, dest_dir)
 
 
 def analyze_and_plan_subject(

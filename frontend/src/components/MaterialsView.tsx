@@ -8,6 +8,7 @@ interface ImportResultSummary {
   saved_files?: string[];
   downloaded_files?: string[];
   skipped_files?: string[];
+  note?: string | null;
   totals: { files: number; pages: number; ocr_files: number; text_chars: number };
   scan: { topics_added: number; message: string };
   rag_index: { chunks_indexed: number; embed_model: string };
@@ -362,6 +363,11 @@ export const MaterialsView: React.FC<MaterialsViewProps> = ({
               {lastImport.totals.files} file(s) ({lastImport.totals.pages} page(s)/slide(s), {lastImport.totals.ocr_files} OCR) ·{" "}
               <strong>{lastImport.scan.topics_added}</strong> new grounded topic(s) extracted ·{" "}
               <strong>{lastImport.rag_index.chunks_indexed}</strong> RAG chunk(s) indexed ({lastImport.rag_index.embed_model}).
+              {lastImport.note && (
+                <div style={{ marginTop: 4 }}>
+                  <strong>Note:</strong> {lastImport.note}
+                </div>
+              )}
               {lastImport.replan && (
                 <div style={{ marginTop: 4 }}>
                   <strong>Timetable updated:</strong> {lastImport.replan.summary}

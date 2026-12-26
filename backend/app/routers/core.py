@@ -717,6 +717,7 @@ def import_drive_link(payload: DriveImportPayload) -> dict[str, Any]:
             "downloaded_files": dl.get("downloaded", []),
             "skipped_files": dl.get("skipped", []),
             "failed_files": dl.get("failed", []),
+            "note": dl.get("note"),
             **analysis,
         }
 
