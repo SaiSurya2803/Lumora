@@ -1,5 +1,6 @@
 import React from "react";
 import { AlertTriangle, FileText, FolderOpen, Link2, Plus, RefreshCw, Trash2, CheckCircle2, Upload } from "lucide-react";
+import { apiUrl } from "../api";
 import type { MaterialItem, Subject, TaskStatus, Topic } from "../types";
 
 interface ImportResultSummary {
@@ -114,7 +115,7 @@ export const MaterialsView: React.FC<MaterialsViewProps> = ({
       fd.append("enable_ocr", String(enableOcr));
       fd.append("auto_plan", String(autoPlan));
 
-      const res = await fetch("/api/materials/upload", { method: "POST", body: fd });
+      const res = await fetch(apiUrl("/api/materials/upload"), { method: "POST", body: fd });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
 
@@ -162,7 +163,7 @@ export const MaterialsView: React.FC<MaterialsViewProps> = ({
         if (newSubjShort.trim()) body.new_short_name = newSubjShort.trim();
         body.new_exam_date = newSubjExamDate;
       }
-      const res = await fetch("/api/materials/import-drive", {
+      const res = await fetch(apiUrl("/api/materials/import-drive"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),

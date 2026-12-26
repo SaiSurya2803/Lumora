@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: lumora-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: DB_BACKEND
+        value: auto
+      - key: DATABASE_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.8-flash
+      - key: KIMI_API_KEY
+        sync: false
+      - key: KIMI_BASE_URL
+        value: https://api.moonshot.ai/v1
+      - key: KIMI_MODEL
+        value: kimi-k3.1-pro
+      - key: LLM_PROVIDER
+        value: auto
