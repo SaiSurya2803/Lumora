@@ -42,6 +42,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [notifStatus, setNotifStatus] = React.useState<string>(
     typeof window !== "undefined" && "Notification" in window ? Notification.permission : "unsupported"
   );
+  const [importError, setImportError] = React.useState("");
   const fileRef = React.useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
@@ -307,7 +308,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </span>
         </div>
         <p className="small muted" style={{ margin: 0 }}>
-          Active target: <code className="mono">{settings.database?.host ?? "exampilot.db"}</code>. Deployed directly on Vercel, Lumora runs automatically in <strong>Browser Standalone Mode</strong> (no extra server needed). To connect <strong>Neon Postgres + FastAPI</strong>, set <code className="mono">VITE_API_URL</code> on Vercel and <code className="mono">DATABASE_URL</code> on your backend.
+          Active target: <code className="mono">{settings.database?.host ?? "local"}</code>. Deployed via Vercel Services, Lumora automatically connects its FastAPI backend to <strong>Neon Postgres</strong> on the same domain (no <code className="mono">VITE_API_URL</code> needed). When running offline locally via <code className="mono">start.bat</code> / <code className="mono">start.ps1</code>, it uses local SQLite.
         </p>
       </div>
 
@@ -330,15 +331,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             onChange={async (e) => {
               const f = e.target.files?.[0];
               if (!f) return;
-              const txt = await f.text();
-              await onImportData(JSON.parse(txt));
-              e.target.value = "";
+              setImportError("");
+              try {
+                const txt = await f.text();
+                await onImportData(JSON.parse(txt));
+              } catch (err) {
+                setImportError(err instanceof Error ? `Invalid backup file: ${err.message}` : "Invalid JSON backup file.");
+              } finally {
+                e.target.value = "";
+              }
             }}
           />
           <span className="small muted">
             Exports subjects, topics, timetable, replan logs, study sessions, quiz scores, reminders &amp; settings.
           </span>
         </div>
+        {importError && (
+          <div className="banner banner-danger small" style={{ marginTop: 10 }}>
+            {importError}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -233,6 +233,8 @@ def api_generate_flashcards(payload: FlashcardGenPayload) -> dict[str, Any]:
                 topic_query=payload.topic_query,
                 count=payload.count,
             )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
         except LLMUnavailableError as exc:

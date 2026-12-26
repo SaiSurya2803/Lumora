@@ -229,7 +229,8 @@ def retrieve_chunks(
         if use_on_the_fly_hash or not r["embedding_blob"]:
             v = _local_hash_embedding(r["text"])
         else:
-            v = np.frombuffer(r["embedding_blob"], dtype=np.float32)
+            raw_blob = r["embedding_blob"]
+            v = np.frombuffer(bytes(raw_blob), dtype=np.float32)
             if v.shape[0] != q_vec.shape[0]:
                 v = _local_hash_embedding(r["text"])
         cos = float(np.dot(q_vec, v)) if v.shape == q_vec.shape else 0.0

@@ -67,7 +67,21 @@ export async function apiUploadFiles(formData: FormData): Promise<unknown> {
     return handleLocalUpload(formData);
   }
   const res = await fetch(apiUrl("/api/materials/upload"), { method: "POST", body: formData });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
-  return data;
+  if (!res.ok) {
+    if (res.status === 413) {
+      throw new Error(
+        "Upload exceeds the 4.5 MB cloud request limit. Paste a public Google Drive link instead (supports up to 12 MB/file), or upload larger files locally."
+      );
+    }
+    let detail = `HTTP ${res.status}`;
+    try {
+      const data = await res.json();
+      detail = data.detail || data.message || JSON.stringify(data);
+    } catch {
+      const txt = await res.text();
+      if (txt) detail = txt.slice(0, 240);
+    }
+    throw new Error(detail);
+  }
+  return res.json();
 }

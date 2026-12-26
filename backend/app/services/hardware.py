@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import platform
 import shutil
 import subprocess
@@ -140,6 +141,14 @@ def recommend_ollama_model(ram_gb: float, gpus: list[dict[str, Any]]) -> dict[st
 
 def check_ollama_status(base_url: str | None = None) -> dict[str, Any]:
     url = (base_url or config.ollama_base_url).rstrip("/")
+    if os.getenv("VERCEL"):
+        # Avoid pointless 2s localhost probe on serverless cloud containers.
+        return {
+            "base_url": url,
+            "cli_installed": False,
+            "running": False,
+            "pulled_models": [],
+        }
     installed = shutil.which("ollama") is not None
     running = False
     pulled_models: list[str] = []

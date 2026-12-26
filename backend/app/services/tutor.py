@@ -6,6 +6,7 @@ import sqlite3
 from datetime import date, timedelta
 from typing import Any
 
+from ..config import config
 from ..db import get_all_settings
 from .llm import LLMProvider, LLMUnavailableError, generate_with_routing
 from .rag import (
@@ -31,19 +32,31 @@ def _extract_json_block(text: str) -> Any:
         raw = re.sub(r"\s*```$", "", raw)
     try:
         return json.loads(raw)
-    except json.JSONDecodeError:
+    except json.JSONDecodeError as exc:
         m = re.search(r"(\{.*\}|\[.*\])", raw, re.DOTALL)
         if m:
-            return json.loads(m.group(1))
-        raise
+            try:
+                return json.loads(m.group(1))
+            except json.JSONDecodeError as inner_exc:
+                raise ValueError("Model returned malformed JSON. Try again or switch model.") from inner_exc
+        raise ValueError("Model did not return valid JSON. Try again or switch model.") from exc
+
+
+def _safe_page_num(val: Any, default: int) -> int:
+    if val is None:
+        return default
+    if isinstance(val, int):
+        return max(1, val)
+    m = re.search(r"\d+", str(val))
+    return max(1, int(m.group(0))) if m else default
 
 
 def _llm_prefs(conn: sqlite3.Connection) -> tuple[str, str, str]:
     s = get_all_settings(conn)
     return (
         str(s.get("llm_provider", "auto")),
-        str(s.get("ollama_model", "gemma4:e4b")),
-        str(s.get("ollama_embed_model", "nomic-embed-text")),
+        str(s.get("ollama_model", config.ollama_model)),
+        str(s.get("ollama_embed_model", config.ollama_embed_model)),
     )
 
 
@@ -384,7 +397,7 @@ def generate_flashcards(
                     front,
                     back,
                     str(c.get("filename") or chunks[0]["filename"]),
-                    int(c.get("page_num") or chunks[0]["page_num"]),
+                    _safe_page_num(c.get("page_num"), int(chunks[0]["page_num"])),
                     today_s,
                 ),
             )

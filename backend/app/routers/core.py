@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from datetime import date, datetime
 from typing import Any
@@ -9,7 +10,14 @@ from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 
 from ..config import config
-from ..db import active_db_info, get_all_settings, get_conn, set_setting
+from ..db import (
+    active_db_info,
+    get_all_settings,
+    get_conn,
+    is_integrity_error,
+    is_postgres_conn,
+    set_setting,
+)
 from ..models import (
     QuizScoreRecord,
     ReminderCreate,
@@ -358,8 +366,10 @@ def create_topic(payload: TopicCreate) -> dict[str, Any]:
                     payload.notes,
                 ),
             )
-        except sqlite3.IntegrityError:
-            raise HTTPException(status_code=409, detail="Topic with this name already exists in this subject.")
+        except Exception as exc:
+            if is_integrity_error(exc):
+                raise HTTPException(status_code=409, detail="Topic with this name already exists in this subject.")
+            raise
         row = conn.execute("SELECT * FROM topics WHERE id = ?", (int(cur.lastrowid),)).fetchone()
         return dict(row)
 
@@ -381,10 +391,15 @@ def update_topic(topic_id: int, payload: TopicUpdate) -> dict[str, Any]:
         if updates:
             updates["user_edited"] = 1
             cols = ", ".join(f"{k} = ?" for k in updates.keys())
-            conn.execute(
-                f"UPDATE topics SET {cols}, updated_at = datetime('now') WHERE id = ?",
-                (*updates.values(), topic_id),
-            )
+            try:
+                conn.execute(
+                    f"UPDATE topics SET {cols}, updated_at = datetime('now') WHERE id = ?",
+                    (*updates.values(), topic_id),
+                )
+            except Exception as exc:
+                if is_integrity_error(exc):
+                    raise HTTPException(status_code=409, detail="Topic with this name already exists in this subject.")
+                raise
         row = conn.execute("SELECT * FROM topics WHERE id = ?", (topic_id,)).fetchone()
         return dict(row)
 
@@ -807,24 +822,38 @@ def export_data() -> dict[str, Any]:
     return payload
 
 
+_IDENT_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]*$")
+_SERIAL_ID_TABLES = {t for t in EXPORT_TABLES if t != "settings"}
+
+
 @router.post("/import")
 def import_data(payload: dict[str, Any]) -> dict[str, Any]:
     tables = payload.get("tables")
     if not isinstance(tables, dict):
         raise HTTPException(status_code=400, detail="Invalid export JSON: missing 'tables' object.")
+
+    target_tables = [tbl for tbl in EXPORT_TABLES if isinstance(tables.get(tbl), list)]
     with get_conn() as conn:
-        conn.execute("PRAGMA foreign_keys = OFF;")
+        is_pg = is_postgres_conn(conn)
+        if not is_pg:
+            conn.execute("PRAGMA foreign_keys = OFF;")
         imported_counts: dict[str, int] = {}
         try:
-            for tbl in EXPORT_TABLES:
-                rows = tables.get(tbl)
-                if not isinstance(rows, list):
-                    continue
+            # Delete child-first so FK constraints are respected cleanly on Postgres as well as SQLite.
+            for tbl in reversed(target_tables):
                 conn.execute(f"DELETE FROM {tbl}")
+
+            # Insert parent-first.
+            for tbl in target_tables:
+                rows = tables[tbl]
                 if not rows:
                     imported_counts[tbl] = 0
                     continue
+                if not isinstance(rows[0], dict):
+                    raise HTTPException(status_code=400, detail=f"Invalid row format in table '{tbl}'.")
                 cols = list(rows[0].keys())
+                if not cols or not all(_IDENT_RE.match(str(c)) for c in cols):
+                    raise HTTPException(status_code=400, detail=f"Invalid column name in table '{tbl}'.")
                 placeholders = ", ".join("?" for _ in cols)
                 col_sql = ", ".join(cols)
                 conn.executemany(
@@ -832,6 +861,27 @@ def import_data(payload: dict[str, Any]) -> dict[str, Any]:
                     [tuple(r.get(c) for c in cols) for r in rows],
                 )
                 imported_counts[tbl] = len(rows)
+
+            # Reset Postgres BIGSERIAL sequences after importing explicit IDs.
+            if is_pg:
+                for tbl in target_tables:
+                    if tbl in _SERIAL_ID_TABLES:
+                        conn.execute(
+                            f"""
+                            SELECT setval(
+                                pg_get_serial_sequence('{tbl}', 'id'),
+                                COALESCE((SELECT MAX(id) FROM {tbl}), 1),
+                                (SELECT MAX(id) IS NOT NULL FROM {tbl})
+                            )
+                            """
+                        )
+        except HTTPException:
+            raise
+        except Exception as exc:
+            if is_integrity_error(exc):
+                raise HTTPException(status_code=400, detail="Import failed due to a database constraint mismatch. Ensure you are importing a complete Lumora backup.")
+            raise
         finally:
-            conn.execute("PRAGMA foreign_keys = ON;")
+            if not is_pg:
+                conn.execute("PRAGMA foreign_keys = ON;")
     return {"ok": True, "imported": imported_counts}

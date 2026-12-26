@@ -12,7 +12,7 @@ import zipfile
 from datetime import date
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 import httpx
 
@@ -131,6 +131,8 @@ def save_uploaded_file_or_zip(
         import io
 
         root_resolved = dest_dir.resolve()
+        max_total_bytes = (25 if os.getenv("VERCEL") else 250) * 1024 * 1024
+        extracted_bytes = 0
         with zipfile.ZipFile(io.BytesIO(raw_bytes)) as zf:
             for info in zf.infolist():
                 if info.is_dir():
@@ -144,6 +146,11 @@ def save_uploaded_file_or_zip(
                 if member_path.suffix.lower() not in SUPPORTED_EXTS:
                     skipped.append(info.filename)
                     continue
+                extracted_bytes += max(0, int(info.file_size))
+                if extracted_bytes > max_total_bytes:
+                    raise ValueError(
+                        f"ZIP archive uncompressed content exceeds the {max_total_bytes // (1024 * 1024)} MB safety limit."
+                    )
                 target = (root_resolved / member_path).resolve()
                 try:
                     target.relative_to(root_resolved)
@@ -243,7 +250,7 @@ def _download_drive_via_cli(kind: str, item_id: str, dest_dir: Path, max_files: 
             out_path = out_dir / safe_name
             r = _run_gdrive(["readonly", "download", fid, "--out", str(out_path)])
         if r is not None and r.returncode == 0 and out_path.exists():
-            downloaded.append(out_path.relative_to(config.materials_dir).as_posix())
+            downloaded.append(out_path.resolve().relative_to(config.materials_dir.resolve()).as_posix())
         else:
             failed.append(name)
 
@@ -355,8 +362,9 @@ def _download_public_drive_file(
         url = f"https://drive.google.com/uc?export=download&id={file_id}"
         default_ext = ".pdf"
 
+    http_timeout = 15.0 if os.getenv("VERCEL") else 30.0
     try:
-        with httpx.Client(follow_redirects=True, timeout=30.0) as client:
+        with httpx.Client(follow_redirects=True, timeout=http_timeout) as client:
             resp = client.get(url)
     except httpx.HTTPError as exc:
         raise ValueError(
@@ -393,7 +401,7 @@ def _download_public_drive_file(
         if not Path(fname).suffix:
             fname += default_ext
     elif m:
-        fname = sanitize_filename(m.group(1))
+        fname = sanitize_filename(unquote(m.group(1)))
     else:
         fname = f"drive_{file_id}{default_ext}"
 
@@ -475,7 +483,7 @@ def _download_public_drive_folder(folder_id: str, dest_dir: Path) -> dict[str, A
         if failed:
             raise ValueError(
                 f"Found files in the Drive folder, but could not download them ({', '.join(failed[:3])}). "
-                "Make sure files are shared as 'Anyone with the link (Viewer)' and under 15 MB each on cloud, or upload a ZIP directly."
+                f"Make sure files are shared as 'Anyone with the link (Viewer)' and under {max_file_bytes // (1024 * 1024)} MB each, or upload a ZIP directly."
             )
         raise ValueError("No supported files (PDF, PPTX, DOCX, images, TXT/code) were found in this public Google Drive folder.")
 

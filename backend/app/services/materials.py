@@ -358,8 +358,9 @@ def scan_subject_materials(
     indexed_records: list[dict[str, Any]] = []
     seen_rel_paths: set[str] = set()
 
+    materials_root_resolved = config.materials_dir.resolve()
     for fpath in sorted(found_files):
-        rel_path = fpath.relative_to(config.materials_dir).as_posix()
+        rel_path = fpath.resolve().relative_to(materials_root_resolved).as_posix()
         seen_rel_paths.add(rel_path)
         st = fpath.stat()
 
@@ -399,13 +400,22 @@ def scan_subject_materials(
             total_len = sum(len(t) for _, t, _ in pages)
             ocr_used = 1 if any(o for _, _, o in pages) else 0
             status = "indexed" if total_len > 0 else "empty"
+            empty_msg: str | None = None
+            if status == "empty":
+                if enable_ocr and _get_ocr_engine() is None:
+                    empty_msg = (
+                        "No selectable text found. OCR is unavailable on cloud deployment — "
+                        "use a text-based PDF/PPTX/DOCX or run locally via start.ps1."
+                    )
+                else:
+                    empty_msg = "No extractable text found in this file."
 
             conn.execute(
                 """
                 INSERT INTO materials
                     (subject_id, rel_path, filename, file_type, page_count, size_bytes, mtime,
                      extracted_text_len, ocr_used, status, error_message, indexed_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, datetime('now'))
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
                 ON CONFLICT(rel_path) DO UPDATE SET
                     page_count = excluded.page_count,
                     size_bytes = excluded.size_bytes,
@@ -413,7 +423,7 @@ def scan_subject_materials(
                     extracted_text_len = excluded.extracted_text_len,
                     ocr_used = excluded.ocr_used,
                     status = excluded.status,
-                    error_message = NULL,
+                    error_message = excluded.error_message,
                     indexed_at = datetime('now')
                 """,
                 (
@@ -427,6 +437,7 @@ def scan_subject_materials(
                     total_len,
                     ocr_used,
                     status,
+                    empty_msg,
                 ),
             )
             mat_row = conn.execute("SELECT id FROM materials WHERE rel_path = ?", (rel_path,)).fetchone()
@@ -469,13 +480,16 @@ def scan_subject_materials(
                 ),
             )
 
-    # Remove stale material rows for files deleted from disk
-    existing_all = conn.execute(
-        "SELECT id, rel_path FROM materials WHERE subject_id = ?", (subject_id,)
-    ).fetchall()
-    for row in existing_all:
-        if row["rel_path"] not in seen_rel_paths:
-            conn.execute("DELETE FROM materials WHERE id = ?", (row["id"],))
+    # Remove stale material rows for files deleted from local disk.
+    # Skip on Vercel serverless because `/tmp/materials` is ephemeral and cold-starts empty,
+    # so pruning would wipe previously indexed Neon Postgres materials, pages, and RAG chunks.
+    if not os.getenv("VERCEL"):
+        existing_all = conn.execute(
+            "SELECT id, rel_path FROM materials WHERE subject_id = ?", (subject_id,)
+        ).fetchall()
+        for row in existing_all:
+            if row["rel_path"] not in seen_rel_paths:
+                conn.execute("DELETE FROM materials WHERE id = ?", (row["id"],))
 
     # Build grounded topic list: prefer parsed syllabus topics, else actual material file names
     # Never overwrite user-edited topics!

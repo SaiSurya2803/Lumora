@@ -8,6 +8,7 @@ interface ImportResultSummary {
   saved_files?: string[];
   downloaded_files?: string[];
   skipped_files?: string[];
+  failed_files?: string[];
   note?: string | null;
   totals: { files: number; pages: number; ocr_files: number; text_chars: number };
   scan: { topics_added: number; message: string };
@@ -308,7 +309,7 @@ export const MaterialsView: React.FC<MaterialsViewProps> = ({
             <div className="small dim" style={{ marginTop: 4 }}>
               {selectedFiles.length > 0
                 ? `${selectedFiles.length} file(s) queued: ${selectedFiles.map((f) => f.name).join(", ")}`
-                : "Supports multi-file upload and safe ZIP extraction (max 100 MB per file)."}
+                : "Supports multi-file upload and safe ZIP extraction (~4.5 MB direct upload limit on cloud; use Drive link for larger files)."}
             </div>
           </div>
         ) : (
@@ -366,6 +367,12 @@ export const MaterialsView: React.FC<MaterialsViewProps> = ({
               {lastImport.note && (
                 <div style={{ marginTop: 4 }}>
                   <strong>Note:</strong> {lastImport.note}
+                </div>
+              )}
+              {lastImport.failed_files && lastImport.failed_files.length > 0 && (
+                <div style={{ marginTop: 4 }}>
+                  <strong>Could not fetch ({lastImport.failed_files.length}):</strong>{" "}
+                  {lastImport.failed_files.slice(0, 4).join(", ")}
                 </div>
               )}
               {lastImport.replan && (

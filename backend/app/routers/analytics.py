@@ -90,16 +90,20 @@ def get_analytics_overview() -> dict[str, Any]:
                 }
             )
 
-        # Daily study hours
-        daily_rows = conn.execute(
+        # Daily study hours (round in Python — Postgres has no ROUND(double precision, integer))
+        daily_raw = conn.execute(
             """
-            SELECT substr(started_at, 1, 10) AS day, ROUND(SUM(active_minutes) / 60.0, 2) AS hours
+            SELECT substr(started_at, 1, 10) AS day, COALESCE(SUM(active_minutes), 0) AS mins
             FROM study_sessions
-            GROUP BY day
+            GROUP BY substr(started_at, 1, 10)
             ORDER BY day ASC
             LIMIT 35
             """
         ).fetchall()
+        daily_rows = [
+            {"day": r["day"], "hours": round(float(r["mins"] or 0.0) / 60.0, 2)}
+            for r in daily_raw
+        ]
 
         # Quiz accuracy trend (measured only — empty list when no quizzes taken!)
         quiz_rows = conn.execute(
@@ -157,7 +161,7 @@ def get_analytics_overview() -> dict[str, Any]:
         "total_quiz_attempts": len(quiz_rows),
         "best_time_of_day": best_time,  # None if no sessions logged!
         "time_of_day_breakdown": time_of_day,
-        "daily_study_hours": [dict(r) for r in daily_rows],
+        "daily_study_hours": daily_rows,
         "planned_vs_actual": planned_vs_actual,
         "quiz_trend": [dict(r) for r in quiz_rows],
         "weak_topics": weak_report["weak_topics"],

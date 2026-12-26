@@ -38,7 +38,24 @@ def translate_sqlite_sql_to_postgres(sql: str) -> tuple[str, bool]:
     # Replace SQLite datetime('now')
     raw = re.sub(r"datetime\(\s*'now'\s*\)", "CURRENT_TIMESTAMP", raw, flags=re.IGNORECASE)
 
-    # Replace `?` outside single-quoted strings with `%s`
+    # First scan whether any `?` placeholder exists outside single-quoted strings.
+    in_sq = False
+    has_placeholders = False
+    k = 0
+    while k < len(raw):
+        ch = raw[k]
+        if ch == "'":
+            if in_sq and k + 1 < len(raw) and raw[k + 1] == "'":
+                k += 2
+                continue
+            in_sq = not in_sq
+        elif ch == "?" and not in_sq:
+            has_placeholders = True
+            break
+        k += 1
+
+    # Single-pass replacement: `?` -> `%s`, and literal `%` -> `%%` only when placeholders exist
+    # (psycopg3 leaves `%%` raw when params=None).
     out: list[str] = []
     in_sq = False
     i = 0
@@ -55,7 +72,7 @@ def translate_sqlite_sql_to_postgres(sql: str) -> tuple[str, bool]:
             continue
         if ch == "?" and not in_sq:
             out.append("%s")
-        elif ch == "%" and not in_sq:
+        elif ch == "%" and not in_sq and has_placeholders:
             out.append("%%")
         else:
             out.append(ch)
@@ -486,6 +503,23 @@ def set_setting(conn: sqlite3.Connection, key: str, value: Any) -> None:
         """,
         (key, json.dumps(value)),
     )
+
+
+def is_integrity_error(exc: Exception) -> bool:
+    """Return True for SQLite or Postgres UNIQUE/FK/CHECK constraint violations."""
+    if isinstance(exc, sqlite3.IntegrityError):
+        return True
+    return type(exc).__name__ in {
+        "IntegrityError",
+        "UniqueViolation",
+        "ForeignKeyViolation",
+        "CheckViolation",
+        "NotNullViolation",
+    }
+
+
+def is_postgres_conn(conn: Any) -> bool:
+    return isinstance(conn, PostgresConnectionWrapper)
 
 
 def get_all_settings(conn: sqlite3.Connection) -> dict[str, Any]:

@@ -7,6 +7,7 @@ from typing import Any, Literal, Optional
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from ..config import config
 from ..db import get_all_settings, get_conn
 from ..services.llm import LLMUnavailableError, generate_with_routing
 from ..services.rag import format_context_block, retrieve_chunks
@@ -231,7 +232,7 @@ def video_recall_questions(payload: RecallGenPayload) -> dict[str, Any]:
                     f"After watching section '{payload.section_title}' (student notes: {payload.notes_text or 'none'}), "
                     f"ask exactly 3 short active-recall questions grounded in:\n\n{ctx}"
                 ),
-                ollama_model=str(s.get("ollama_model", "gemma4:e4b")),
+                ollama_model=str(s.get("ollama_model", config.ollama_model)),
                 json_mode=True,
             )
             m = re.search(r"\{.*\}", res.text, re.DOTALL)
@@ -309,6 +310,8 @@ def save_reading_session(payload: ReadingSessionUpsert) -> dict[str, Any]:
             )
             rid = int(cur.lastrowid)
         row = conn.execute("SELECT * FROM reading_sessions WHERE id = ?", (rid,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Reading session not found")
     d = dict(row)
     d["pages_covered"] = json.loads(d.pop("pages_covered_json") or "[]")
     d["time_per_page"] = json.loads(d.pop("time_per_page_json") or "{}")

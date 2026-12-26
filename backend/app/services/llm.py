@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Any
@@ -10,6 +11,22 @@ import httpx
 from ..config import config
 
 logger = logging.getLogger("exampilot.llm")
+
+
+def _safe_http_error_detail(resp: httpx.Response, secret: str) -> str:
+    detail = ""
+    try:
+        data = resp.json()
+        err = data.get("error") if isinstance(data, dict) else None
+        if isinstance(err, dict):
+            detail = str(err.get("message") or "").strip()
+        elif isinstance(err, str):
+            detail = err.strip()
+    except Exception:
+        detail = ""
+    if secret and secret in detail:
+        detail = detail.replace(secret, "[redacted]")
+    return detail[:220]
 
 
 class LLMUnavailableError(RuntimeError):
@@ -92,8 +109,10 @@ class GeminiProvider(LLMProvider):
             raise LLMUnavailableError(f"Gemini unreachable ({type(exc).__name__}).") from exc
 
         if resp.status_code != 200:
+            detail = _safe_http_error_detail(resp, self._api_key)
             logger.warning("Gemini API returned HTTP %s", resp.status_code)
-            raise LLMUnavailableError(f"Gemini API error (HTTP {resp.status_code}).")
+            suffix = f": {detail}" if detail else "."
+            raise LLMUnavailableError(f"Gemini API error (HTTP {resp.status_code}){suffix}")
 
         data = resp.json()
         candidates = data.get("candidates") or []
@@ -163,8 +182,10 @@ class KimiProvider(LLMProvider):
             raise LLMUnavailableError(f"Kimi API unreachable ({type(exc).__name__}).") from exc
 
         if resp.status_code != 200:
+            detail = _safe_http_error_detail(resp, self._api_key)
             logger.warning("Kimi API returned HTTP %s", resp.status_code)
-            raise LLMUnavailableError(f"Kimi API error (HTTP {resp.status_code}).")
+            suffix = f": {detail}" if detail else "."
+            raise LLMUnavailableError(f"Kimi API error (HTTP {resp.status_code}){suffix}")
 
         data = resp.json()
         choices = data.get("choices") or []
@@ -196,6 +217,8 @@ class OllamaProvider(LLMProvider):
         self.timeout = timeout
 
     def is_available(self) -> bool:
+        if os.getenv("VERCEL"):
+            return False
         try:
             with httpx.Client(timeout=1.5) as client:
                 resp = client.get(f"{self.base_url}/api/tags")
@@ -210,6 +233,10 @@ class OllamaProvider(LLMProvider):
         temperature: float = 0.2,
         json_mode: bool = False,
     ) -> LLMResult:
+        if os.getenv("VERCEL"):
+            raise LLMUnavailableError(
+                "Local Ollama is not available on cloud deployments. Use Gemini / Kimi online, or run Lumora locally via start.ps1."
+            )
         url = f"{self.base_url}/api/chat"
         body: dict[str, Any] = {
             "model": self.model,
