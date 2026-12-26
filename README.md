@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="frontend/public/lumora-logo.svg" alt="Lumora Logo" width="76" height="76" />
+</p>
+
 # Lumora (formerly ExamPilot) — Adaptive Exam Study Web App
 
 **Lumora** is an adaptive study web app built for a CSE Semester 5 exam schedule (first exam **8 January 2027**). It runs offline-first on your laptop with **one command** (local SQLite + local `numpy` vectors) and switches seamlessly to **Neon Serverless Postgres (`pgvector`)** when you paste `DATABASE_URL` into `.env`.

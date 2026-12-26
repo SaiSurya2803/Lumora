@@ -95,28 +95,37 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
           </div>
         </div>
 
-        <div className="row" style={{ gap: 6, overflowX: "auto", paddingBottom: 6 }}>
+        <div className="date-strip">
           {uniqueDates.map((d) => {
             const isExam = subjects.some((s) => s.exam_date === d);
             const hasMissed = blocks.some(
               (b) => b.plan_date === d && (b.status === "missed" || b.status === "partial")
             );
             const active = d === selectedDate;
+            const wd = new Date(`${d}T12:00:00`).toLocaleDateString("en-US", { weekday: "short" });
             return (
               <button
                 key={d}
-                className={`btn btn-sm ${active ? "btn-primary" : ""}`}
-                style={{
-                  borderColor: isExam
-                    ? "var(--danger)"
-                    : hasMissed
-                    ? "var(--warning)"
-                    : undefined,
-                }}
+                className={`date-chip ${active ? "active" : ""} ${isExam ? "exam" : ""}`}
                 onClick={() => setSelectedDate(d)}
+                title={d}
               >
-                <span className="mono">{d.slice(5)}</span>
-                {isExam ? " ★" : hasMissed ? " !" : ""}
+                <span className="weekday">{wd}</span>
+                <span className="daynum">{d.slice(8)}</span>
+                <span style={{ fontSize: 9, opacity: 0.65 }}>{d.slice(5, 7)}</span>
+                {(isExam || hasMissed) && (
+                  <span
+                    style={{
+                      position: "absolute",
+                      top: 5,
+                      right: 5,
+                      width: 5,
+                      height: 5,
+                      borderRadius: 99,
+                      background: isExam ? "var(--danger)" : "var(--warning)",
+                    }}
+                  />
+                )}
               </button>
             );
           })}

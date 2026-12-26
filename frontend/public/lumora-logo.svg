@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Lumora Logo">
+  <defs>
+    <linearGradient id="lumoraBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#df6b42" />
+      <stop offset="100%" stop-color="#b74322" />
+    </linearGradient>
+    <linearGradient id="lumoraStar" x1="0.5" y1="0" x2="0.5" y2="1">
+      <stop offset="0%" stop-color="#fffdf8" />
+      <stop offset="100%" stop-color="#f9e6cf" />
+    </linearGradient>
+  </defs>
+
+  <!-- Signature warm terracotta squircle -->
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#lumoraBg)" />
+  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="15.25" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1.5" />
+
+  <!-- Subtle luminous halo above the pages -->
+  <circle cx="32" cy="22" r="10.5" fill="rgba(255,253,248,0.16)" />
+
+  <!-- Rising 4-point beacon star (Lumen / clarity) -->
+  <path
+    d="M32 10.5C32.7 17.5 34.5 19.3 41.5 20C34.5 20.7 32.7 22.5 32 29.5C31.3 22.5 29.5 20.7 22.5 20C29.5 19.3 31.3 17.5 32 10.5Z"
+    fill="url(#lumoraStar)"
+  />
+
+  <!-- Left open page -->
+  <path
+    d="M14 31.5C20.5 30.2 26.8 31.6 31.2 35.2V49.2C26.7 45.8 20.4 44.6 14 45.7Z"
+    fill="#fffdf8"
+  />
+
+  <!-- Right open page (subtle warm fold tint for depth) -->
+  <path
+    d="M50 31.5C43.5 30.2 37.2 31.6 32.8 35.2V49.2C37.3 45.8 43.6 44.6 50 45.7Z"
+    fill="#f5e7d5"
+  />
+
+  <!-- Minimal spine base accent -->
+  <path
+    d="M16 49.6C21.5 48.2 27.2 49.1 32 52C36.8 49.1 42.5 48.2 48 49.6"
+    fill="none"
+    stroke="rgba(255,253,248,0.55)"
+    stroke-width="2"
+    stroke-linecap="round"
+  />
+</svg>

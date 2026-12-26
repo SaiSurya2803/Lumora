@@ -6,6 +6,7 @@ import {
   FolderOpen,
   LayoutDashboard,
   Moon,
+  Search,
   Settings,
   Sun,
   Timer as TimerIcon,
@@ -14,6 +15,7 @@ import {
 } from "lucide-react";
 import { apiFetch } from "./api";
 import { AnalyticsView } from "./components/AnalyticsView";
+import { CommandPalette } from "./components/CommandPalette";
 import { Dashboard } from "./components/Dashboard";
 import { MaterialsView } from "./components/MaterialsView";
 import { PlannerView } from "./components/PlannerView";
@@ -41,6 +43,14 @@ import { sendBrowserNotification } from "./utils/notifications";
 import { cacheTimerSnapshot, computeDisplayMs, readTimerSnapshot } from "./utils/timer";
 
 type TabId = "dashboard" | "planner" | "timer" | "materials" | "tutor" | "media" | "analytics" | "settings";
+type BgVibe = "morning" | "alpine" | "matcha" | "graph";
+
+const BG_VIBES: Array<{ id: BgVibe; label: string; swatch: string }> = [
+  { id: "morning", label: "Morning Desk (Apricot & Sage)", swatch: "linear-gradient(135deg, #fbd2b2, #c4e0ce)" },
+  { id: "alpine", label: "Alpine Mist (Glacial Blue)", swatch: "linear-gradient(135deg, #badbf8, #d4d0f6)" },
+  { id: "matcha", label: "Matcha Paper (Botanical Green)", swatch: "linear-gradient(135deg, #cae2c0, #f4e4bc)" },
+  { id: "graph", label: "Graph Studio (Architectural Grid)", swatch: "linear-gradient(135deg, #f7f4eb, #fadea8)" },
+];
 
 interface Toast {
   id: number;
@@ -50,9 +60,14 @@ interface Toast {
 
 export default function App() {
   const [tab, setTab] = React.useState<TabId>("dashboard");
+  // Sunlit Atelier is LIGHT by default
   const [darkMode, setDarkMode] = React.useState<boolean>(() => {
-    const saved = localStorage.getItem("exampilot_dark_mode");
-    return saved === null ? true : saved === "true";
+    const saved = localStorage.getItem("lumora_theme_v3");
+    return saved === "dark";
+  });
+  const [bgVibe, setBgVibe] = React.useState<BgVibe>(() => {
+    const saved = localStorage.getItem("lumora_bg_v3") as BgVibe | null;
+    return saved && BG_VIBES.some((b) => b.id === saved) ? saved : "morning";
   });
 
   const [dashboard, setDashboard] = React.useState<DashboardData | null>(null);
@@ -75,7 +90,21 @@ export default function App() {
   const [replanning, setReplanning] = React.useState(false);
   const [scanning, setScanning] = React.useState(false);
   const [loading, setLoading] = React.useState(true);
+  const [cmdOpen, setCmdOpen] = React.useState(false);
   const [toasts, setToasts] = React.useState<Toast[]>([]);
+
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCmdOpen((o) => !o);
+      } else if (e.key === "Escape") {
+        setCmdOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const toast = React.useCallback((message: string, kind: "info" | "success" | "error" = "info") => {
     const id = Date.now() + Math.random();
@@ -88,8 +117,13 @@ export default function App() {
   React.useEffect(() => {
     document.documentElement.classList.toggle("dark", darkMode);
     document.documentElement.classList.toggle("light", !darkMode);
-    localStorage.setItem("exampilot_dark_mode", String(darkMode));
+    localStorage.setItem("lumora_theme_v3", darkMode ? "dark" : "light");
   }, [darkMode]);
+
+  React.useEffect(() => {
+    document.documentElement.setAttribute("data-bg", bgVibe);
+    localStorage.setItem("lumora_bg_v3", bgVibe);
+  }, [bgVibe]);
 
   const loadAll = React.useCallback(async () => {
     try {
@@ -135,7 +169,6 @@ export default function App() {
     loadAll();
   }, [loadAll]);
 
-  // Smooth 1-second tick for live timer display
   React.useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 500);
     return () => window.clearInterval(id);
@@ -143,7 +176,6 @@ export default function App() {
 
   const displayMs = computeDisplayMs(timer, nowMs, clockOffsetMs);
 
-  // Fire browser notification when Pomodoro block completes
   React.useEffect(() => {
     if (!timer || !timer.is_running || timer.mode !== "pomodoro") return;
     if (displayMs === 0) {
@@ -154,13 +186,12 @@ export default function App() {
           timer.phase === "study"
             ? "50-minute study block finished! Time for a 10-minute break."
             : "Break is over! Ready for your next study block.";
-        sendBrowserNotification("ExamPilot Timer", msg);
+        sendBrowserNotification("Lumora Timer", msg);
         toast(msg, "success");
       }
     }
   }, [displayMs, timer, toast]);
 
-  // Poll custom reminders every 15s
   React.useEffect(() => {
     const check = async () => {
       const now = Date.now();
@@ -168,7 +199,7 @@ export default function App() {
         if (r.fired) continue;
         const target = new Date(r.remind_at).getTime();
         if (!Number.isNaN(target) && target <= now) {
-          sendBrowserNotification("ExamPilot Reminder", r.title);
+          sendBrowserNotification("Lumora Reminder", r.title);
           toast(`Reminder: ${r.title}`, "info");
           try {
             await apiFetch(`/api/reminders/${r.id}/mark-fired`, { method: "POST" });
@@ -213,18 +244,8 @@ export default function App() {
   };
 
   const handleStartBlockTimer = async (blk: StudyBlock) => {
-    await handleTimerAction({
-      action: "link",
-      subject_id: blk.subject_id,
-      topic_id: blk.topic_id,
-      block_id: blk.id,
-    });
-    await handleTimerAction({
-      action: "start",
-      subject_id: blk.subject_id,
-      topic_id: blk.topic_id,
-      block_id: blk.id,
-    });
+    await handleTimerAction({ action: "link", subject_id: blk.subject_id, topic_id: blk.topic_id, block_id: blk.id });
+    await handleTimerAction({ action: "start", subject_id: blk.subject_id, topic_id: blk.topic_id, block_id: blk.id });
     setTab("timer");
   };
 
@@ -251,10 +272,7 @@ export default function App() {
     try {
       const res = await apiFetch<{ summary: string; overload: { overloaded: boolean } }>(
         "/api/plan/replan",
-        {
-          method: "POST",
-          body: JSON.stringify({ from_date: fromDate, trigger: "user_replan" }),
-        }
+        { method: "POST", body: JSON.stringify({ from_date: fromDate, trigger: "user_replan" }) }
       );
       toast(res.summary, res.overload?.overloaded ? "error" : "success");
       await loadAll();
@@ -289,78 +307,75 @@ export default function App() {
   };
 
   const NAV_ITEMS: Array<{ id: TabId; label: string; icon: React.ReactNode }> = [
-    { id: "dashboard", label: "Dashboard", icon: <LayoutDashboard size={17} /> },
-    { id: "planner", label: "Planner", icon: <Calendar size={17} /> },
-    { id: "timer", label: "Timer", icon: <TimerIcon size={17} /> },
-    { id: "materials", label: "Materials", icon: <FolderOpen size={17} /> },
-    { id: "tutor", label: "AI Tutor", icon: <Bot size={17} /> },
-    { id: "media", label: "Video & Focus", icon: <Video size={17} /> },
-    { id: "analytics", label: "Analytics", icon: <BarChart3 size={17} /> },
-    { id: "settings", label: "Settings", icon: <Settings size={17} /> },
+    { id: "dashboard", label: "Desk", icon: <LayoutDashboard size={14} strokeWidth={1.8} /> },
+    { id: "planner", label: "Schedule", icon: <Calendar size={14} strokeWidth={1.8} /> },
+    { id: "timer", label: "Focus", icon: <TimerIcon size={14} strokeWidth={1.8} /> },
+    { id: "materials", label: "Library", icon: <FolderOpen size={14} strokeWidth={1.8} /> },
+    { id: "tutor", label: "Tutor", icon: <Bot size={14} strokeWidth={1.8} /> },
+    { id: "media", label: "Media", icon: <Video size={14} strokeWidth={1.8} /> },
+    { id: "analytics", label: "Analytics", icon: <BarChart3 size={14} strokeWidth={1.8} /> },
+    { id: "settings", label: "Settings", icon: <Settings size={14} strokeWidth={1.8} /> },
   ];
 
-  const pageMeta: Record<TabId, { title: string; subtitle: string }> = {
-    dashboard: { title: "Dashboard", subtitle: "CSE Semester 5 · First exam 8 Jan 2027" },
-    planner: { title: "Adaptive Planner", subtitle: "50m study / 10m break · Never schedules over sleep" },
-    timer: { title: "Focus Timer", subtitle: "Pomodoro & stopwatch linked to your syllabus" },
-    materials: { title: "Materials & Topics", subtitle: "Grounded strictly in your ./materials/ files" },
-    tutor: { title: "AI Tutor", subtitle: "Gemini online / Ollama offline with citations & claim checks" },
-    media: { title: "Video, Reading & Focus", subtitle: "Watched segments, page reading tracker & opt-in local webcam estimate" },
-    analytics: { title: "Analytics & Readiness", subtitle: "Measured study hours, planned vs actual, quiz trend & readiness formula" },
-    settings: { title: "Settings", subtitle: "Hours, sleep window, AI backend, reminders & backup" },
-  };
-
   return (
-    <div className="app-shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-mark">L</div>
-          <div className="brand-text">
-            <h1>Lumora</h1>
-            <span>Adaptive Study · Neon + Local</span>
-          </div>
-        </div>
-        <nav className="nav-list">
-          {NAV_ITEMS.map((item) => (
-            <button
-              key={item.id}
-              className={`nav-btn ${tab === item.id ? "active" : ""}`}
-              onClick={() => setTab(item.id)}
-            >
-              {item.icon}
-              <span>{item.label}</span>
-            </button>
-          ))}
-        </nav>
-        <div className="sidebar-footer">
-          <div className="row between">
-            <span>Sleep Protected</span>
-            <span className="mono" style={{ color: "var(--success)" }}>
-              {settings ? `${settings.sleep_start}–${settings.sleep_end}` : "23:30–07:00"}
+    <div className="atelier-shell">
+      {/* Floating Top Pill Dock — replaces generic left sidebar */}
+      <div className="dock-wrap">
+        <header className="floating-dock">
+          <button className="dock-brand" onClick={() => setTab("dashboard")} title="Lumora Home">
+            <span className="brand-mark" style={{ width: 32, height: 32, borderRadius: 10 }}>
+              <svg width="20" height="20" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                <circle cx="32" cy="21" r="10.5" fill="rgba(255,253,248,0.18)" />
+                <path
+                  d="M32 9.5C32.8 16.8 34.7 18.7 42 19.5C34.7 20.3 32.8 22.2 32 29.5C31.2 22.2 29.3 20.3 22 19.5C29.3 18.7 31.2 16.8 32 9.5Z"
+                  fill="#fffdf8"
+                />
+                <path
+                  d="M12 31.5C19 30.1 26.2 31.6 31.2 35.4V50.4C26.2 46.8 19 45.5 12 46.7Z"
+                  fill="#fffdf8"
+                />
+                <path
+                  d="M52 31.5C45 30.1 37.8 31.6 32.8 35.4V50.4C37.8 46.8 45 45.5 52 46.7Z"
+                  fill="rgba(255,248,236,0.78)"
+                />
+              </svg>
             </span>
-          </div>
-          <div className="row between">
-            <span>Daily Target</span>
-            <span className="mono">{settings?.daily_study_hours ?? 8}h/day</span>
-          </div>
-          <button
-            className="btn btn-sm"
-            style={{ marginTop: 4 }}
-            onClick={() => setDarkMode((d) => !d)}
-          >
-            {darkMode ? <Sun size={13} /> : <Moon size={13} />}
-            {darkMode ? "Switch to Light" : "Switch to Dark"}
+            <span className="brand-name">Lumora</span>
           </button>
-        </div>
-      </aside>
 
-      <div className="main-area">
-        <header className="topbar">
-          <div className="topbar-title">
-            <h2>{pageMeta[tab].title}</h2>
-            <p>{pageMeta[tab].subtitle}</p>
-          </div>
-          <div className="row">
+          <nav className="dock-nav" aria-label="Primary navigation">
+            {NAV_ITEMS.map((item) => (
+              <button
+                key={item.id}
+                className={`dock-tab ${tab === item.id ? "active" : ""}`}
+                onClick={() => setTab(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </nav>
+
+          <div className="dock-right">
+            {!darkMode && (
+              <div className="vibe-swatches" title="Switch background atmosphere">
+                {BG_VIBES.map((v) => (
+                  <button
+                    key={v.id}
+                    className={`vibe-dot ${bgVibe === v.id ? "active" : ""}`}
+                    style={{ background: v.swatch }}
+                    onClick={() => setBgVibe(v.id)}
+                    title={v.label}
+                    aria-label={v.label}
+                  />
+                ))}
+              </div>
+            )}
+
+            <button className="cmd-trigger" onClick={() => setCmdOpen(true)} title="Search or jump (Ctrl+K)">
+              <Search size={13} />
+              <span className="kbd">⌘K</span>
+            </button>
+
             <TimerWidget
               compact
               timer={timer}
@@ -370,224 +385,227 @@ export default function App() {
               onAction={handleTimerAction}
               onOpenFull={() => setTab("timer")}
             />
+
+            <button
+              className="btn btn-icon btn-ghost"
+              onClick={() => setDarkMode((d) => !d)}
+              title={darkMode ? "Switch to sunlit light theme" : "Switch to espresso night theme"}
+              aria-label="Toggle theme"
+            >
+              {darkMode ? <Sun size={15} /> : <Moon size={15} />}
+            </button>
           </div>
         </header>
+      </div>
 
-        <main className="content">
-          {loading ? (
-            <div className="card">
-              <p className="muted" style={{ margin: 0 }}>Loading Lumora workspace…</p>
-            </div>
-          ) : tab === "dashboard" && dashboard ? (
-            <Dashboard
-              data={dashboard}
-              onStartBlockTimer={handleStartBlockTimer}
-              onUpdateBlockStatus={handleUpdateBlockStatus}
-              onReplan={() => handleReplan()}
-              onNavigate={(nextTab, sid) => {
-                if (sid) setSelectedSubjectId(sid);
-                setTab(nextTab as TabId);
-              }}
-              replanning={replanning}
-            />
-          ) : tab === "planner" && dashboard ? (
-            <PlannerView
-              blocks={blocks}
-              replanLogs={replanLogs}
-              subjects={subjects}
-              sleepWindow={dashboard.sleep_window}
-              onStartBlockTimer={handleStartBlockTimer}
-              onUpdateBlockStatus={handleUpdateBlockStatus}
-              onReplan={handleReplan}
-              onResetStarting={async () => {
-                await apiFetch("/api/plan/reset-starting", { method: "POST" });
-                toast("Starting timetable restored.", "success");
-                await loadAll();
-              }}
-              onCreateBlock={async (payload) => {
-                try {
-                  await apiFetch("/api/plan/blocks", {
-                    method: "POST",
-                    body: JSON.stringify(payload),
-                  });
-                  toast("Block added.", "success");
-                  await loadAll();
-                } catch (err) {
-                  toast(err instanceof Error ? err.message : "Could not add block", "error");
-                }
-              }}
-              replanning={replanning}
-            />
-          ) : tab === "timer" ? (
-            <TimerWidget
-              timer={timer}
-              displayMs={displayMs}
-              subjects={subjects}
-              topics={topics}
-              onAction={handleTimerAction}
-            />
-          ) : tab === "materials" ? (
-            <MaterialsView
-              subjects={subjects}
-              selectedSubjectId={selectedSubjectId}
-              onSelectSubject={setSelectedSubjectId}
-              topics={topics}
-              materials={materials}
-              missingSubjects={missingSubjects}
-              materialsDir={materialsDir}
-              scanning={scanning}
-              onScan={handleScan}
-              onDataChanged={loadAll}
-              onToast={toast}
-              onCreateTopic={async (payload) => {
-                try {
-                  await apiFetch("/api/topics", {
-                    method: "POST",
-                    body: JSON.stringify(payload),
-                  });
-                  toast("Topic added.", "success");
-                  await loadAll();
-                } catch (err) {
-                  toast(err instanceof Error ? err.message : "Failed to add topic", "error");
-                }
-              }}
-              onUpdateTopic={async (id, updates) => {
-                try {
-                  await apiFetch(`/api/topics/${id}`, {
-                    method: "PUT",
-                    body: JSON.stringify(updates),
-                  });
-                  toast("Topic updated.", "success");
-                  await loadAll();
-                } catch (err) {
-                  toast(err instanceof Error ? err.message : "Update blocked", "error");
-                  await loadAll();
-                }
-              }}
-              onDeleteTopic={async (id) => {
-                await apiFetch(`/api/topics/${id}`, { method: "DELETE" });
-                toast("Topic deleted.", "info");
-                await loadAll();
-              }}
-              onRecordQuizScore={async (payload) => {
-                try {
-                  const res = await apiFetch<{ score_pct: number; promoted_to_mastered: boolean }>(
-                    "/api/quizzes/record",
-                    { method: "POST", body: JSON.stringify(payload) }
-                  );
-                  toast(
-                    res.promoted_to_mastered
-                      ? `Score ${res.score_pct}% saved — topic promoted to Mastered!`
-                      : `Score ${res.score_pct}% saved (≥80% required for Mastered).`,
-                    res.promoted_to_mastered ? "success" : "info"
-                  );
-                  await loadAll();
-                } catch (err) {
-                  toast(err instanceof Error ? err.message : "Failed to record score", "error");
-                }
-              }}
-            />
-          ) : tab === "tutor" && settings ? (
-            <TutorView
-              subjects={subjects}
-              topics={topics}
-              settings={settings}
-              onSwitchProvider={async (llm_provider) => {
-                await apiFetch("/api/settings", {
-                  method: "PUT",
-                  body: JSON.stringify({ llm_provider }),
-                });
-                toast(`AI backend switched to ${llm_provider}.`, "success");
-                await loadAll();
-              }}
-              onToast={toast}
-              onDataChanged={loadAll}
-            />
-          ) : tab === "media" ? (
-            <div className="stack" style={{ gap: 18 }}>
-              <StudyMediaView subjects={subjects} onToast={toast} />
-              <ReadingTracker subjects={subjects} materials={materials} onToast={toast} />
-              <WebcamFocus subjects={subjects} onToast={toast} />
-            </div>
-          ) : tab === "analytics" ? (
-            <AnalyticsView />
-          ) : tab === "settings" && settings ? (
-            <SettingsView
-              settings={settings}
-              subjects={subjects}
-              reminders={reminders}
-              darkMode={darkMode}
-              onToggleDarkMode={() => setDarkMode((d) => !d)}
-              onSaveSettings={async (payload) => {
-                try {
-                  await apiFetch("/api/settings", {
-                    method: "PUT",
-                    body: JSON.stringify(payload),
-                  });
-                  toast(
-                    payload.rebuild_schedule
-                      ? "Settings saved and planned blocks rebuilt."
-                      : "Settings saved.",
-                    "success"
-                  );
-                  await loadAll();
-                } catch (err) {
-                  toast(err instanceof Error ? err.message : "Failed to save settings", "error");
-                }
-              }}
-              onUpdateExamDate={async (subjectId, examDate) => {
-                await apiFetch(`/api/subjects/${subjectId}`, {
-                  method: "PUT",
-                  body: JSON.stringify({ exam_date: examDate }),
-                });
-                toast("Exam date updated.", "success");
-                await loadAll();
-              }}
-              onCreateReminder={async (payload) => {
-                await apiFetch("/api/reminders", {
+      {/* Main sunlit breathing canvas */}
+      <main className="atelier-canvas">
+        {loading ? (
+          <div className="card">
+            <p className="muted" style={{ margin: 0 }}>Preparing your study desk…</p>
+          </div>
+        ) : tab === "dashboard" && dashboard ? (
+          <Dashboard
+            data={dashboard}
+            onStartBlockTimer={handleStartBlockTimer}
+            onUpdateBlockStatus={handleUpdateBlockStatus}
+            onReplan={() => handleReplan()}
+            onNavigate={(nextTab, sid) => {
+              if (sid) setSelectedSubjectId(sid);
+              setTab(nextTab as TabId);
+            }}
+            replanning={replanning}
+          />
+        ) : tab === "planner" && dashboard ? (
+          <PlannerView
+            blocks={blocks}
+            replanLogs={replanLogs}
+            subjects={subjects}
+            sleepWindow={dashboard.sleep_window}
+            onStartBlockTimer={handleStartBlockTimer}
+            onUpdateBlockStatus={handleUpdateBlockStatus}
+            onReplan={handleReplan}
+            onResetStarting={async () => {
+              await apiFetch("/api/plan/reset-starting", { method: "POST" });
+              toast("Starting timetable restored.", "success");
+              await loadAll();
+            }}
+            onCreateBlock={async (payload) => {
+              try {
+                await apiFetch("/api/plan/blocks", {
                   method: "POST",
                   body: JSON.stringify(payload),
                 });
-                toast("Reminder scheduled.", "success");
+                toast("Block added.", "success");
                 await loadAll();
-              }}
-              onDeleteReminder={async (id) => {
-                await apiFetch(`/api/reminders/${id}`, { method: "DELETE" });
+              } catch (err) {
+                toast(err instanceof Error ? err.message : "Could not add block", "error");
+              }
+            }}
+            replanning={replanning}
+          />
+        ) : tab === "timer" ? (
+          <TimerWidget
+            timer={timer}
+            displayMs={displayMs}
+            subjects={subjects}
+            topics={topics}
+            onAction={handleTimerAction}
+          />
+        ) : tab === "materials" ? (
+          <MaterialsView
+            subjects={subjects}
+            selectedSubjectId={selectedSubjectId}
+            onSelectSubject={setSelectedSubjectId}
+            topics={topics}
+            materials={materials}
+            missingSubjects={missingSubjects}
+            materialsDir={materialsDir}
+            scanning={scanning}
+            onScan={handleScan}
+            onDataChanged={loadAll}
+            onToast={toast}
+            onCreateTopic={async (payload) => {
+              try {
+                await apiFetch("/api/topics", { method: "POST", body: JSON.stringify(payload) });
+                toast("Topic added.", "success");
                 await loadAll();
-              }}
-              onExportData={async () => {
-                const data = await apiFetch<unknown>("/api/export");
-                const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement("a");
-                a.href = url;
-                a.download = `exampilot-backup-${new Date().toISOString().slice(0, 10)}.json`;
-                a.click();
-                URL.revokeObjectURL(url);
-                toast("Backup exported.", "success");
-              }}
-              onImportData={async (jsonObj) => {
-                try {
-                  await apiFetch("/api/import", {
-                    method: "POST",
-                    body: JSON.stringify(jsonObj),
-                  });
-                  toast("Backup imported successfully.", "success");
-                  await loadAll();
-                } catch (err) {
-                  toast(err instanceof Error ? err.message : "Import failed", "error");
-                }
-              }}
-            />
-          ) : null}
-        </main>
-      </div>
+              } catch (err) {
+                toast(err instanceof Error ? err.message : "Failed to add topic", "error");
+              }
+            }}
+            onUpdateTopic={async (id, updates) => {
+              try {
+                await apiFetch(`/api/topics/${id}`, { method: "PUT", body: JSON.stringify(updates) });
+                toast("Topic updated.", "success");
+                await loadAll();
+              } catch (err) {
+                toast(err instanceof Error ? err.message : "Update blocked", "error");
+                await loadAll();
+              }
+            }}
+            onDeleteTopic={async (id) => {
+              await apiFetch(`/api/topics/${id}`, { method: "DELETE" });
+              toast("Topic deleted.", "info");
+              await loadAll();
+            }}
+            onRecordQuizScore={async (payload) => {
+              try {
+                const res = await apiFetch<{ score_pct: number; promoted_to_mastered: boolean }>(
+                  "/api/quizzes/record",
+                  { method: "POST", body: JSON.stringify(payload) }
+                );
+                toast(
+                  res.promoted_to_mastered
+                    ? `Score ${res.score_pct}% saved — topic promoted to Mastered!`
+                    : `Score ${res.score_pct}% saved (≥80% required for Mastered).`,
+                  res.promoted_to_mastered ? "success" : "info"
+                );
+                await loadAll();
+              } catch (err) {
+                toast(err instanceof Error ? err.message : "Failed to record score", "error");
+              }
+            }}
+          />
+        ) : tab === "tutor" && settings ? (
+          <TutorView
+            subjects={subjects}
+            topics={topics}
+            settings={settings}
+            onSwitchProvider={async (llm_provider) => {
+              await apiFetch("/api/settings", { method: "PUT", body: JSON.stringify({ llm_provider }) });
+              toast(`AI backend switched to ${llm_provider}.`, "success");
+              await loadAll();
+            }}
+            onToast={toast}
+            onDataChanged={loadAll}
+          />
+        ) : tab === "media" ? (
+          <div className="stack" style={{ gap: 18 }}>
+            <StudyMediaView subjects={subjects} onToast={toast} />
+            <ReadingTracker subjects={subjects} materials={materials} onToast={toast} />
+            <WebcamFocus subjects={subjects} onToast={toast} />
+          </div>
+        ) : tab === "analytics" ? (
+          <AnalyticsView />
+        ) : tab === "settings" && settings ? (
+          <SettingsView
+            settings={settings}
+            subjects={subjects}
+            reminders={reminders}
+            darkMode={darkMode}
+            onToggleDarkMode={() => setDarkMode((d) => !d)}
+            onSaveSettings={async (payload) => {
+              try {
+                await apiFetch("/api/settings", { method: "PUT", body: JSON.stringify(payload) });
+                toast(
+                  payload.rebuild_schedule ? "Settings saved and planned blocks rebuilt." : "Settings saved.",
+                  "success"
+                );
+                await loadAll();
+              } catch (err) {
+                toast(err instanceof Error ? err.message : "Failed to save settings", "error");
+              }
+            }}
+            onUpdateExamDate={async (subjectId, examDate) => {
+              await apiFetch(`/api/subjects/${subjectId}`, {
+                method: "PUT",
+                body: JSON.stringify({ exam_date: examDate }),
+              });
+              toast("Exam date updated.", "success");
+              await loadAll();
+            }}
+            onCreateReminder={async (payload) => {
+              await apiFetch("/api/reminders", { method: "POST", body: JSON.stringify(payload) });
+              toast("Reminder scheduled.", "success");
+              await loadAll();
+            }}
+            onDeleteReminder={async (id) => {
+              await apiFetch(`/api/reminders/${id}`, { method: "DELETE" });
+              await loadAll();
+            }}
+            onExportData={async () => {
+              const data = await apiFetch<unknown>("/api/export");
+              const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = `lumora-backup-${new Date().toISOString().slice(0, 10)}.json`;
+              a.click();
+              URL.revokeObjectURL(url);
+              toast("Backup exported.", "success");
+            }}
+            onImportData={async (jsonObj) => {
+              try {
+                await apiFetch("/api/import", { method: "POST", body: JSON.stringify(jsonObj) });
+                toast("Backup imported successfully.", "success");
+                await loadAll();
+              } catch (err) {
+                toast(err instanceof Error ? err.message : "Import failed", "error");
+              }
+            }}
+          />
+        ) : null}
+      </main>
 
-      <nav className="mobile-nav">
+      <footer className="atelier-footer">
+        <span className="row" style={{ gap: 8 }}>
+          <img src="/lumora-logo.svg" alt="" width="16" height="16" style={{ borderRadius: 4 }} />
+          <span className="status-dot" />
+          <span>{settings?.database?.label ?? "Local SQLite (offline)"}</span>
+          <span>·</span>
+          <span className="mono">
+            Sleep protected {settings ? `${settings.sleep_start}–${settings.sleep_end}` : "23:30–07:00"}
+          </span>
+        </span>
+        <span className="mono">Lumora Study Atelier · 50m / 10m rhythm</span>
+      </footer>
+
+      <nav className="mobile-dock">
         {NAV_ITEMS.map((item) => (
           <button
             key={item.id}
-            className={`nav-btn ${tab === item.id ? "active" : ""}`}
+            className={`dock-tab ${tab === item.id ? "active" : ""}`}
             onClick={() => setTab(item.id)}
           >
             {item.icon}
@@ -595,6 +613,22 @@ export default function App() {
           </button>
         ))}
       </nav>
+
+      <CommandPalette
+        open={cmdOpen}
+        onClose={() => setCmdOpen(false)}
+        subjects={subjects}
+        isTimerRunning={Boolean(timer?.is_running)}
+        darkMode={darkMode}
+        onNavigate={(nextTab, sid) => {
+          if (sid) setSelectedSubjectId(sid);
+          setTab(nextTab as TabId);
+        }}
+        onToggleTimer={() => handleTimerAction({ action: timer?.is_running ? "pause" : "start" })}
+        onReplan={() => handleReplan()}
+        onScanAll={() => handleScan(undefined)}
+        onToggleTheme={() => setDarkMode((d) => !d)}
+      />
 
       <div className="toast-stack">
         {toasts.map((t) => (

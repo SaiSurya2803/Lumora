@@ -379,7 +379,7 @@ export const StudyMediaView: React.FC<{
           <div className="banner banner-info">
             <BookOpen size={16} style={{ flexShrink: 0, marginTop: 1 }} />
             <span>
-              Choose a local lecture video file or load a YouTube lecture. ExamPilot merges exact watched intervals so skipping ahead does not inflate completion.
+              Choose a local lecture video file or load a YouTube lecture. Lumora merges exact watched intervals so skipping ahead does not inflate completion.
             </span>
           </div>
         )}

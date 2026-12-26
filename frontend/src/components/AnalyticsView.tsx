@@ -85,38 +85,47 @@ export const AnalyticsView: React.FC = () => {
 
   return (
     <div className="stack" style={{ gap: 18 }}>
+      <div className="page-hero">
+        <div>
+          <span className="section-label">Measured Insights · No fabricated metrics</span>
+          <h1 className="hero-headline" style={{ marginTop: 6 }}>
+            Study analytics &amp; <em>readiness.</em>
+          </h1>
+        </div>
+      </div>
+
       <div className="grid-kpi">
-        <div className="card">
-          <div className="small dim">Logged Study Hours</div>
-          <div className="mono" style={{ fontSize: 26, fontWeight: 700, marginTop: 4 }}>
+        <div className="kpi-cell">
+          <div className="section-label">Logged Study Hours</div>
+          <div className="mono" style={{ fontSize: 28, fontWeight: 600, marginTop: 6, letterSpacing: "-0.04em" }}>
             {data.total_study_hours}h
           </div>
-          <div className="small muted">{data.total_sessions} session(s)</div>
+          <div className="small dim">{data.total_sessions} session(s)</div>
         </div>
-        <div className="card">
-          <div className="small dim">Planned vs Actual</div>
-          <div className="mono" style={{ fontSize: 22, fontWeight: 700, marginTop: 4 }}>
+        <div className="kpi-cell">
+          <div className="section-label">Planned vs Actual</div>
+          <div className="mono" style={{ fontSize: 24, fontWeight: 600, marginTop: 8, letterSpacing: "-0.03em" }}>
             {data.actual_hours_total}h / {data.planned_hours_total}h
           </div>
-          <div className="small muted">across scheduled non-rest blocks</div>
+          <div className="small dim">across non-rest blocks</div>
         </div>
-        <div className="card">
-          <div className="small dim">Quiz Accuracy (Measured)</div>
-          <div className="mono" style={{ fontSize: 26, fontWeight: 700, marginTop: 4 }}>
+        <div className="kpi-cell">
+          <div className="section-label">Quiz Accuracy</div>
+          <div className="mono" style={{ fontSize: 28, fontWeight: 600, marginTop: 6, letterSpacing: "-0.04em" }}>
             {data.overall_quiz_accuracy !== null ? `${data.overall_quiz_accuracy}%` : "—"}
           </div>
-          <div className="small muted">
+          <div className="small dim">
             {data.total_quiz_attempts > 0
               ? `${data.total_quiz_attempts} attempt(s)`
               : "No quizzes taken yet"}
           </div>
         </div>
-        <div className="card">
-          <div className="small dim">Best Time of Day</div>
-          <div style={{ fontSize: 17, fontWeight: 700, marginTop: 6 }}>
+        <div className="kpi-cell">
+          <div className="section-label">Best Time of Day</div>
+          <div style={{ fontSize: 16, fontWeight: 600, marginTop: 10, letterSpacing: "-0.02em" }}>
             {data.best_time_of_day ?? "Not measured yet"}
           </div>
-          <div className="small muted">based on logged active minutes</div>
+          <div className="small dim">based on logged sessions</div>
         </div>
       </div>
 
@@ -153,20 +162,20 @@ export const AnalyticsView: React.FC = () => {
                     </span>
                     {s.subject_name}
                   </td>
-                  <td className="mono small">{s.exam_date}</td>
+                  <td className="mono small" style={{ whiteSpace: "nowrap" }}>{s.exam_date}</td>
                   <td className="mono">{s.components.progress_pct}%</td>
                   <td className="mono">
                     {s.components.quiz_accuracy_pct !== null ? `${s.components.quiz_accuracy_pct}%` : "—"}
                   </td>
                   <td className="mono">{s.components.mastered_pct}%</td>
                   <td className="mono">{s.components.adherence_pct}%</td>
-                  <td className="mono">
+                  <td className="mono" style={{ whiteSpace: "nowrap" }}>
                     {s.score !== null ? (
                       <span className={`pill ${s.score >= 75 ? "pill-success" : s.score >= 45 ? "pill-warning" : "pill-danger"}`}>
                         {s.score}
                       </span>
                     ) : (
-                      <span className="dim small" title={s.note ?? ""}>Needs ≥1 quiz</span>
+                      <span className="pill pill-muted" title={s.note ?? ""}>Needs ≥1 quiz</span>
                     )}
                   </td>
                 </tr>
@@ -219,7 +228,7 @@ export const AnalyticsView: React.FC = () => {
           </div>
           {data.quiz_trend.length === 0 ? (
             <p className="muted small">
-              No quizzes recorded yet — ExamPilot does not plot placeholder or estimated accuracy numbers.
+              No quizzes recorded yet — Lumora does not plot placeholder or estimated accuracy numbers.
             </p>
           ) : (
             <div className="stack-sm">

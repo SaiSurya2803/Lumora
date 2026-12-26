@@ -142,7 +142,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   const res = await requestNotificationPermission();
                   setNotifStatus(res);
                   if (res === "granted") {
-                    sendBrowserNotification("ExamPilot Reminders Active", "You will receive study block and break alerts.");
+                    sendBrowserNotification("Lumora Reminders Active", "You will receive study block and break alerts.");
                   }
                 }}
               >
@@ -150,7 +150,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </button>
               <button
                 className="btn btn-sm"
-                onClick={() => sendBrowserNotification("ExamPilot Test", "50-minute block reminder test!")}
+                onClick={() => sendBrowserNotification("Lumora Test", "50-minute block reminder test!")}
               >
                 Send Test Notification
               </button>

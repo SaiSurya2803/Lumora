@@ -370,22 +370,22 @@ export const TutorView: React.FC<TutorViewProps> = ({
         )}
       </div>
 
-      <div className="row" style={{ gap: 6 }}>
+      <div className="subtab-bar">
         {(
           [
-            ["chat", "Chat with Notes", <Bot size={14} />],
-            ["explain", "Explain Simply", <Sparkles size={14} />],
-            ["exam_answer", "2/5/10-Mark Answers", <FileText size={14} />],
-            ["quiz", "Quiz (≥80% mastery)", <CheckCircle2 size={14} />],
-            ["flashcards", "Flashcards (SM-2)", <Layers size={14} />],
+            ["chat", "Chat", <Bot size={14} />],
+            ["explain", "Explain", <Sparkles size={14} />],
+            ["exam_answer", "2/5/10-Mark", <FileText size={14} />],
+            ["quiz", "Quiz (≥80%)", <CheckCircle2 size={14} />],
+            ["flashcards", "Flashcards", <Layers size={14} />],
             ["mock", "Mock Test", <BookOpen size={14} />],
-            ["weak", "Weak-Topic Report", <AlertTriangle size={14} />],
-            ["sheet", "Formula & Algo Sheet", <FileText size={14} />],
+            ["weak", "Weak Topics", <AlertTriangle size={14} />],
+            ["sheet", "Formula Sheet", <FileText size={14} />],
           ] as Array<[TutorTab, string, React.ReactNode]>
         ).map(([id, label, icon]) => (
           <button
             key={id}
-            className={`btn btn-sm ${subTab === id ? "btn-primary" : ""}`}
+            className={`subtab-btn ${subTab === id ? "active" : ""}`}
             onClick={() => setSubTab(id)}
           >
             {icon} {label}
@@ -421,7 +421,7 @@ export const TutorView: React.FC<TutorViewProps> = ({
                 }}
               >
                 <div className="small dim" style={{ marginBottom: 4 }}>
-                  {m.role === "user" ? "You" : "ExamPilot"}
+                  {m.role === "user" ? "You" : "Lumora"}
                 </div>
                 <div style={{ whiteSpace: "pre-wrap", fontSize: 13.5, lineHeight: 1.55 }}>{m.content}</div>
                 {m.role === "assistant" && (
@@ -436,7 +436,7 @@ export const TutorView: React.FC<TutorViewProps> = ({
             ))}
             {messages.length === 0 && (
               <p className="muted small">
-                Ask anything about this subject. If your materials do not cover it, ExamPilot says so instead of guessing.
+                Ask anything about this subject. If your materials do not cover it, Lumora says so instead of guessing.
               </p>
             )}
           </div>

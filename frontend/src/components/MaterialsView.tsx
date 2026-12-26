@@ -416,7 +416,7 @@ export const MaterialsView: React.FC<MaterialsViewProps> = ({
         <div className="banner banner-warning">
           <AlertTriangle size={17} style={{ flexShrink: 0, marginTop: 2 }} />
           <span>
-            <strong>No indexed files yet for:</strong> {missingSubjects.join(", ")}. ExamPilot never invents syllabus topics.
+            <strong>No indexed files yet for:</strong> {missingSubjects.join(", ")}. Lumora never invents syllabus topics.
           </span>
         </div>
       )}
